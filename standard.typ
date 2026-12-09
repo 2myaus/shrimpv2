@@ -18,13 +18,24 @@ To write new values to the stack, the stack pointer should first be decremented 
 
 By convention, the stack pointer should be word-aligned in code. Hardware must support word-unaligned values of SP.
 
-== IO Mapping
+== I/O Mapping
+The memory space 1KB to 4KB from the bottom \[0x00000400, 0x00000FFF\] is reserved for memory-mapped I/O
+
+I/O memory is sectioned into 32-byte slots (4 words), with 96 total slots. I/O memory reads/writes should be done with full 4-byte #link(<instr-MEM>)[MEM instructions]. \
+I/O reads/writes of less than 4 bytes, to an unfilled I/O slot, or those that are not word-aligned in the I/O memory space, read as -1 (all ones) and discard writes.
+Memory reads or writes only partially within (straddling) the I/O memory space are undefined and should be considered unsupported.
+
+The lowest 4 bytes of each slot are read-only device descriptions; a value of -1 (0xFFFFFFFF) represents an empty slot (no I/O device present).
+Writes to this region are discarded, and reads have no side-effects.
+
+The exact value in the device description holds no further meaning (except -1); it is suggested to generate a random 32-bit ID or use a PCIe-compliant ID if a device must be identified 
+
+=== Interrupt mapping
 TODO
 // TODO
 
-== Interrupt mapping
-TODO
-// TODO
+== Program Memory
+Program memory starts at 0x00001000; the platform should provide a program starting here.
 
 #pagebreak()
 = Registers
@@ -79,7 +90,7 @@ Values here may conventionally be overwritten when switching between functions
 A 32-bit program counter with LSB tied to 0 covers the full memory space,
 i.e. a 2-byte aligned memory address
 
-When powered on or reset, the program counter is set to 0x400. It increments by +2 each time an instruction runs#footnote([Branch/Jump instructions define their own behavior])
+When powered on or reset, the program counter is set to 0x0001000. It increments by +2 each time an instruction runs#footnote([Branch/Jump instructions define their own behavior])
 
 If the program counter is ever set to an odd number, the trailing bit is set to zero so as to make it even.
 
@@ -239,7 +250,7 @@ If FUNC\[2\] is 1, values read from memory that are less than 4 bytes will be si
 
 FUNC\[2\] does not affect memory writes. If less than 4 bytes are written to memory, the least-significant bytes in the register are written to the lowest memory address.
 
-The memory address used for reading and writing is the value of register B. Unaligned access is permitted.
+The memory address used for reading and writing is the value of register B. Unaligned access is permitted, except to I/O memory
 
 #table(
   columns: 2,
@@ -280,7 +291,7 @@ The value of register C is not overwritten; this is to allow simple loops to be 
 
 The existence/implementation of sub-ops is up to processor subarchitecture. This subarchitecture can be identified in the CPU's reserved information memory space.
 
-An unsupported ESCP instruction should either act as a no-op or write a status to memory or IO in a way indicating that the unknown instruction was run.
+An unsupported ESCP instruction should act as a no-op.
 
 ==== SCTX <escp-sctx>
 Store value of pc+2 (next instruction) and mutable registers#footnote([0x0 through 0xE])<mut-registers> to memory address in regB, then restore values of pc and mutable registers@mut-registers from memory address in regC. If the address of regB is that of regF, nothing is written. If the address of regC is that of regF, no switching occurs
