@@ -1,37 +1,21 @@
 #import "@preview/bytefield:0.0.9": *
 
 #show table.cell: set text(size: 10pt)
-#set footnote(numbering: "[1]")
+#set footnote(numbering: "*")
 
 = Memory
-Little-endian \
-Memory addresses are byte-granular
+Memory addresses are byte-granular and words are store in little endian encoding. A 32-bit address space is supported.
 
-== CPU Info Memory Mapping
-The bottom 1KB of memory space \[0x00000000, 0x000003FF\] is reserved for CPU information.
-
-Any undefined space is currently reserved for future spec updates and currently acts as ROM set to 0. 
+Other memory details, including I/O mapping, are left to the memory controller.
 
 == Stack Memory Mapping
-By convention, the stack grows downwards from the top of the address space (0xFFFFFFFF).
+By convention, the stack grows downwards from the top of the available memory.
 To write new values to the stack, the stack pointer should first be decremented as needed, then memory can be pushed
 
 By convention, the stack pointer should be word-aligned in code. Hardware must support word-unaligned values of SP.
 
-== I/O Mapping
-The memory space 1KB to 4KB from the bottom \[0x00000400, 0x00000FFF\] is reserved for memory-mapped I/O
-
-I/O memory is sectioned into 32-byte slots (4 words), with 96 total slots. I/O memory reads/writes should be done with full 4-byte #link(<instr-MEM>)[MEM instructions]. \
-I/O reads/writes of less than 4 bytes, to an unfilled I/O slot, or those that are not word-aligned in the I/O memory space, read as -1 (all ones) and discard writes.
-Memory reads or writes only partially within (straddling) the I/O memory space are undefined and should be considered unsupported.
-
-The lowest 4 bytes of each slot are read-only device descriptions; a value of -1 (0xFFFFFFFF) represents an empty slot (no I/O device present).
-Writes to this region are discarded, and reads have no side-effects.
-
-The exact value in the device description holds no further meaning (except -1); it is suggested to generate a random 32-bit ID or use a PCIe-compliant ID if a device must be identified 
-
-=== Interrupt mapping
-TODO
+// === Interrupt mapping
+// TODO
 // TODO
 
 == Program Memory
@@ -40,7 +24,7 @@ Program memory starts at 0x00001000; the platform should provide a program start
 #pagebreak()
 = Registers
 
-All mutable registers are reset to 0 when device is powered on or reset
+All mutable registers except 0x0 are reset to 0 when device is powered on or reset
 
 == Program Registers
 There are sixteen 32-bit CPU registers
@@ -50,8 +34,8 @@ There are sixteen 32-bit CPU registers
 #table(
   columns: 3,
   table.header([Name], [Index], [Description]),
-  link(<regs-stack-return>)[RegSP], [0x0], [stack pointer],
-  link(<regs-stack-return>)[RegRA], [0x1], [return address],
+  link(<regs-stack>)[RegSP], [0x0], [stack pointer],
+  link(<regs-return>)[RegRA], [0x1], [return address],
 
   link(<regs-args-returns>)[RegA0], [0x2], [argument/return 0],
   link(<regs-args-returns>)[RegA1], [0x3], [argument/return 1],
@@ -69,11 +53,18 @@ There are sixteen 32-bit CPU registers
   link(<regs-temp>)[RegT0], [0xD], [temporary 0],
   link(<regs-temp>)[RegT1], [0xE], [temporary 1],
 
-  [RegF], [0xF], [Hardware-tied to -1 / 0xFFFFFFFF; discard destination],
+  link(<regs-f>)[RegF], [0xF], [Hardware-tied to -1 / 0xFFFFFFFF; discard destination],
 )
 
-==== Stack/Return registers <regs-stack-return>
+==== Stack register <regs-stack>
+The stack register is conventionally used to point to the bottom address currently in use in the program's stack memory.
+When more stack memory is needed, the stack register should first be moved down as required, and then the newly available memory can be written to.
+
+==== Return register <regs-return>
 TODO
+
+Additionally, upon power-on or reset, the 0x1 register (RA) is set to a unique 32-bit identifier for the processor's specific subarchitecture.
+ID 0 indicates that the processor supports only the base standard / architecture; other subarchitectures should use their own random 32-bit IDs. 
 
 ==== Arg/Return registers <regs-args-returns>
 Conventionally used for passing data between functions.
@@ -86,11 +77,14 @@ Values here belong to one context; when switching between functions, save previo
 ==== Temp registers <regs-temp>
 Values here may conventionally be overwritten when switching between functions
 
+==== F register <regs-f>
+The 0xF register is hardware tied to -1 (0xFFFFFFFF; all ones). Memory reads to this register are still physically performed, but the values are discarded.
+
 == Program Counter
 A 32-bit program counter with LSB tied to 0 covers the full memory space,
 i.e. a 2-byte aligned memory address
 
-When powered on or reset, the program counter is set to 0x0001000. It increments by +2 each time an instruction runs#footnote([Branch/Jump instructions define their own behavior])
+When powered on or reset, the program counter is set to 0x00001000. It increments by +2 each time an instruction runs#footnote([Branch/Jump instructions define their own behavior])
 
 If the program counter is ever set to an odd number, the trailing bit is set to zero so as to make it even.
 
@@ -284,30 +278,30 @@ The value of register C is not overwritten; this is to allow simple loops to be 
 #table(
   columns: 3,
   table.header([Name], [Sub-Opcode], [Description]),
-  [SCTX], [0b0000 (0x0)], [Switch Context: Switch to processor context from memory],
-
-  [...], [0b0001-0b1111 (0x1-0xF)], [Depends on subarchitecture],
+  [...], [0b0000-0b1111 (0x0-0xF)], [Depends on subarchitecture],
 )
 
 The existence/implementation of sub-ops is up to processor subarchitecture. This subarchitecture can be identified in the CPU's reserved information memory space.
 
-An unsupported ESCP instruction should act as a no-op.
+An unsupported ESCP instruction acts as a no-op.
 
-==== SCTX <escp-sctx>
-Store value of pc+2 (next instruction) and mutable registers#footnote([0x0 through 0xE])<mut-registers> to memory address in regB, then restore values of pc and mutable registers@mut-registers from memory address in regC. If the address of regB is that of regF, nothing is written. If the address of regC is that of regF, no switching occurs
+// Draft for SCTX which is useful for switching contexts e.g. during an interrupt. May be implemented in some subarchitecture or future standard.
+// 
+// ==== SCTX <escp-sctx>
+// Store value of pc+2 (next instruction) and mutable registers#footnote([0x0 through 0xE])<mut-registers> to memory address in regB, then restore values of pc and mutable registers@mut-registers from memory address in regC. If the address of regB is that of regF, nothing is written. If the address of regC is that of regF, no switching occurs
 
-#figure(
-  table(
-    columns: 17,
-    table.header([], ..range(0, 16).map(i => [#upper(str(i, base: 16))])),
-    [offset 0x0000], ..range(0, 4).map(i => table.cell(colspan: 4)[Reg 0x#upper(str(i, base: 16))]),
-    [offset 0x0010], ..range(4, 8).map(i => table.cell(colspan: 4)[Reg 0x#upper(str(i, base: 16))]),
-    [offset 0x0020], ..range(8, 12).map(i => table.cell(colspan: 4)[Reg 0x#upper(str(i, base: 16))]),
-    [offset 0x0030], ..range(12, 15).map(i => table.cell(colspan: 4)[Reg 0x#upper(str(i, base: 16))]), table.cell(colspan: 4)[PC],
-  ),
-  caption: [Memory layout of a SCTX source/destination in 4-byte little-endian words],
-)
+// #figure(
+//   table(
+//     columns: 17,
+//     table.header([], ..range(0, 16).map(i => [#upper(str(i, base: 16))])),
+//     [offset 0x0000], ..range(0, 4).map(i => table.cell(colspan: 4)[Reg 0x#upper(str(i, base: 16))]),
+//     [offset 0x0010], ..range(4, 8).map(i => table.cell(colspan: 4)[Reg 0x#upper(str(i, base: 16))]),
+//     [offset 0x0020], ..range(8, 12).map(i => table.cell(colspan: 4)[Reg 0x#upper(str(i, base: 16))]),
+//     [offset 0x0030], ..range(12, 15).map(i => table.cell(colspan: 4)[Reg 0x#upper(str(i, base: 16))]), table.cell(colspan: 4)[PC],
+//   ),
+//   caption: [Memory layout of a SCTX source/destination in 4-byte little-endian words],
+// )
 
-SCTX source/destination addresses may be word-unaligned
+// SCTX source/destination addresses may be word-unaligned
 
-Support for this instruction is indicated by a 1 bit in the CPU's information memory space at 0x000003FF[7]. A 0 bit indicates no support.
+// Support for this instruction is indicated by a 1 bit in the CPU's information memory space at the most significant bit of 0x000003FF. A 0 bit indicates no support.
