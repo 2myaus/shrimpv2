@@ -4,7 +4,7 @@
 #set footnote(numbering: "*")
 
 = Memory
-Memory addresses are byte-granular and words are store in little endian encoding. A 32-bit address space is supported.
+Memory addresses are byte-granular and words are stored in little endian encoding. A 32-bit address space is supported.
 
 Other memory details, including I/O mapping, are left to the memory controller.
 
@@ -19,12 +19,12 @@ By convention, the stack pointer should be word-aligned in code. Hardware must s
 // TODO
 
 == Program Memory
-Program memory starts at 0x00001000; the platform should provide a program starting here.
+Program memory starts at 0x00001000; the platform must provide executable memory starting here.
 
 #pagebreak()
 = Registers
 
-All mutable registers except 0x0 are reset to 0 when device is powered on or reset
+All mutable registers except 0x1 are reset to 0 when device is powered on or reset
 
 == Program Registers
 There are sixteen 32-bit CPU registers
@@ -171,7 +171,7 @@ If the program counter is ever set to an odd number, the trailing bit is set to 
   [MISC],
 
   link(<instr-ADDSI>)[ADDSI], [0b1011 (0xB)], [C = (C << 8) + IMM], [IMM],
-  link(<instr-JALR>)[JALR], [0b1100 (0xC)], [Jump to 2*FUNC+B (unsigned) and link return address to C], [MISC],
+  link(<instr-JALR>)[JALR], [0b1100 (0xC)], [Jump to 2*FUNC (signed) + B (unsigned) and link return address to C], [MISC],
   link(<instr-LI>)[LI], [0b1101 (0xD)], [C = (sign-extended IMM)], [IMM],
   link(<instr-BNEZI>)[BNEZI], [0b1110 (0xE)], [Iff C != 0 add 2*IMM (signed) + 2 to pc@pc], [IMM],
   link(<instr-ESCP>)[ESCP], [0b1111 (0xF)], [Extended/subarchitecture instructions with two operands], [MISC],
@@ -244,7 +244,7 @@ If FUNC\[2\] is 1, values read from memory that are less than 4 bytes will be si
 
 FUNC\[2\] does not affect memory writes. If less than 4 bytes are written to memory, the least-significant bytes in the register are written to the lowest memory address.
 
-The memory address used for reading and writing is the value of register B. Unaligned access is permitted, except to I/O memory
+The memory address used for reading and writing is the value of register B. Unaligned access is permitted.
 
 #table(
   columns: 2,
@@ -275,13 +275,13 @@ The value of register C is not overwritten; this is to allow simple loops to be 
 
 === ESCP <instr-ESCP>
 
-#table(
-  columns: 3,
-  table.header([Name], [Sub-Opcode], [Description]),
-  [...], [0b0000-0b1111 (0x0-0xF)], [Depends on subarchitecture],
-)
+// #table(
+//   columns: 3,
+//   table.header([Name], [Sub-Opcode], [Description]),
+//   [...], [0b0000-0b1111 (0x0-0xF)], [Depends on subarchitecture],
+// )
 
-The existence/implementation of sub-ops is up to processor subarchitecture. This subarchitecture can be identified in the CPU's reserved information memory space.
+The existence/implementation of sub-ops is up to processor subarchitecture. This subarchitecture can be identified by the CPU identifier from RA after startup.
 
 An unsupported ESCP instruction acts as a no-op.
 
