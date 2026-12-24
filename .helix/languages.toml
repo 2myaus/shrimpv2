@@ -1,0 +1,3 @@
+[[language]]
+name = "vhdl"
+roots = ["vhdl_ls.toml"]

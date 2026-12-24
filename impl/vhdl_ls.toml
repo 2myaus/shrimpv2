@@ -1,0 +1,12 @@
+preferred_case = "lower"
+
+[libraries]
+
+shrimpv2.files = [
+  'src/**/*.vhdl',
+  'src/**/*.vhd',
+  'sim/**/*.vhdl',
+  'sim/**/*.vhd',
+  'deps/general-cores/modules/genrams/genram_pkg.vhd',
+  'deps/general-cores/modules/wishbone/wishbone_pkg.vhd',
+]
