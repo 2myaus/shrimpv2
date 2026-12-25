@@ -1,3 +1,0 @@
-[submodule "impl/deps/general-cores"]
-	path = impl/deps/general-cores
-	url = https://gitlab.com/ohwr/project/general-cores.git

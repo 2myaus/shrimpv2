@@ -2,11 +2,15 @@ preferred_case = "lower"
 
 [libraries]
 
-shrimpv2.files = [
+external_deps.files = [
+    'external_deps/.hdlmake_deps/**/*.vhd',
+    'external_deps/.hdlmake_deps/**/*.vhdl',
+    # './external_deps/.hdlmake_deps/general-cores/modules/wishbone/wishbone_pkg.vhd'
+]
+
+defaultlib.files = [
   'src/**/*.vhdl',
   'src/**/*.vhd',
   'sim/**/*.vhdl',
   'sim/**/*.vhd',
-  'deps/general-cores/modules/genrams/genram_pkg.vhd',
-  'deps/general-cores/modules/wishbone/wishbone_pkg.vhd',
 ]
