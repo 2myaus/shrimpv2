@@ -1,0 +1,6 @@
+# Count down, then return through RA.
+    LI 3, t0
+loop:
+    ADDI -1, t0
+    BNEZI loop, t0
+    JALR 0, ra, f

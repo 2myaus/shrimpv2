@@ -171,7 +171,7 @@ If the program counter is ever set to an odd number, the trailing bit is set to 
   [MISC],
 
   link(<instr-ADDSI>)[ADDSI], [0b1011 (0xB)], [C = (C << 8) + IMM], [IMM],
-  link(<instr-JALR>)[JALR], [0b1100 (0xC)], [Jump to 2*FUNC (signed) + B (unsigned) and link return address to C], [MISC],
+  link(<instr-JALR>)[JALR], [0b1100 (0xC)], [Jump to 2*FUNC (unsigned) + B (unsigned) and link return address to C], [MISC],
   link(<instr-LI>)[LI], [0b1101 (0xD)], [C = (sign-extended IMM)], [IMM],
   link(<instr-BNEZI>)[BNEZI], [0b1110 (0xE)], [Iff C != 0 add 2*IMM (signed) + 2 to pc@pc], [IMM],
   link(<instr-ESCP>)[ESCP], [0b1111 (0xF)], [Extended/subarchitecture instructions with two operands], [MISC],
