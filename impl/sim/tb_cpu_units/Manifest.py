@@ -2,7 +2,7 @@ target = "generic"
 action = "simulation"
 fetchto = "../../.hdlmake_deps"
 sim_tool = "ghdl"
-top_module = "regfile_tb"
+top_module = "tb_regfile"
 
 vhdl_standard = "2008"
 ghdl_opt = "--std=08"
@@ -17,3 +17,7 @@ modules = {
         # "../../external_deps"
     ]
 };
+
+sim_post_cmd = (
+    f"ghdl -r {ghdl_opt} work.{top_module}"
+)

@@ -4,14 +4,14 @@ use ieee.numeric_std.all;
 
 use work.types.all;
 
-entity regfile_tb is
+entity tb_regfile is
   generic(
     debug_logs : boolean := true
   );
 begin
 end entity;
 
-architecture regfile_tb_a of regfile_tb is
+architecture tb_regfile_a of tb_regfile is
   signal clock : std_logic := '0';
 
   signal addr_a : reg_addr := "0000";
@@ -42,50 +42,85 @@ begin
     reg_r_c_val => val_out_w
   );
 
-  clock_cycle: process is begin
-    wait for 100 ns;
-    clock <= not clock;
-  end process clock_cycle;
+  reg_proc: process is
+    constant val_0 : word := (others => '0');
+    constant val_1 : word := (others => '1');
+    constant val_test_a : word := (31 => '1', others => '0');
+    constant val_test_b : word := (0 => '1', others => '0');
 
-  reg_proc: process is begin
-    wait for 50 ns;
+    procedure cycle is begin
+      wait for 25 ns;
+      clock <= not clock;
+      wait for 50 ns;
+      clock <= not clock;
+      wait for 25 ns;
+    end procedure;
 
-    addr_w <= "0001";
-    val_in <= (31 => '1', others => '0');
+    procedure test_reg(reg : reg_addr) is begin
+      addr_a <= regaddr_one;
+      addr_b <= regaddr_one;
 
-    wait for 100 ns;
+      addr_w <= reg;
+      val_in <= val_0;
+      write_enable <= '1';
+      cycle;
+      write_enable <= '0';
+      assert val_out_w = val_0;
+      assert val_out_a = val_1 report "One-register (F) is not reading 1";
+      assert val_out_b = val_1 report "One-register (F) is not reading 1";
 
-    assert val_out_w = (others => '0');
-    write_enable <= '1';
+      addr_a <= reg;
+      addr_w <= reg;
+      val_in <= val_test_a;
+      assert val_out_w = val_0;
+      write_enable <= '1';
+      cycle;
+      write_enable <= '0';
+      assert val_out_w = val_test_a;
+      assert val_out_a = val_test_a;
+      assert val_out_b /= val_test_a;
 
-    wait for 100 ns;
+      addr_a <= regaddr_one;
+      addr_b <= reg;
+      addr_w <= reg;
+      val_in <= val_test_b;
+      assert val_out_w = val_test_a;
+      write_enable <= '1';
+      cycle;
+      write_enable <= '0';
+      assert val_out_w = val_test_b;
+      assert val_out_a /= val_test_b;
+      assert val_out_b = val_test_b;
 
-    assert val_out_w = (31 => '1', others => '0');
-    write_enable <= '0';
+      addr_a <= reg;
+      addr_b <= reg;
+      addr_w <= reg;
+      val_in <= val_1;
+      assert val_out_w = val_test_b;
+      write_enable <= '1';
+      cycle;
+      write_enable <= '0';
+      assert val_out_w = val_1;
+      assert val_out_a = val_1;
+      assert val_out_b = val_1;
 
-    wait for 100 ns;
+      val_in <= val_0;
+      assert val_out_w = val_1;
+      write_enable <= '1';
+      cycle;
+      write_enable <= '0';
+      assert val_out_w = val_0;
+      assert val_out_a = val_0;
+      assert val_out_b = val_0;
+      
+    end procedure;
+  begin
 
-    addr_a <= "0001";
-    addr_b <= "0001";
-
-    wait for 100 ns;
-
-    assert val_out_a = (31 => '1', others => '0');
-    assert val_out_b = (31 => '1', others => '0');
-
-    val_in <= (0 => '1', others => '0');
-    addr_w <= "1111";
-
-    wait for 100 ns;
-
-    assert val_out_w = (others => '1');
-    write_enable <= '1';
-    
-    wait for 100 ns;
-
-    write_enable <= '0';
-    assert val_out_w = (others => '1');
-
+    for reg_idx in 0 to 14 loop
+      test_reg(std_logic_vector(to_unsigned(reg_idx, reg_addr'length)));
+    end loop;
+    std.env.finish;
+  
   end process reg_proc;
 
 end architecture;

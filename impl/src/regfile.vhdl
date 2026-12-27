@@ -27,17 +27,20 @@ entity regfile is
 end entity;
 
 
-architecture regfile_a of regfile is
-  signal regs : std_logic_vector(32*16-1 downto 0);
+architecture rtl of regfile is
+  signal regs : std_logic_vector(word'length*16-1 downto 0) := (others => '0');
 
   function addr_to_reg_val(addr : reg_addr; signal reg_vec: in std_logic_vector) return word is
     variable index : integer;
   begin
+    if addr = regaddr_one then
+      return (word'length-1 downto 0 => '1');
+    end if;
     index := to_integer(unsigned(addr));
-    return reg_vec((index+1)*32-1 downto index*32);
+    return reg_vec((index+1)*word'length-1 downto index*word'length);
   end function;
 
-  procedure write_reg_val(addr : reg_addr; val : word; signal regs : out std_logic_vector) is
+  procedure write_reg_val(addr : reg_addr; val : word; signal reg_vec : out std_logic_vector) is
     variable index : integer;
   begin
     if addr = regaddr_one then
@@ -45,17 +48,14 @@ architecture regfile_a of regfile is
     end if;
 
     index := to_integer(unsigned(addr));
-    regs((index+1)*32-1 downto index*32) <= val;
+    reg_vec((index+1)*word'length-1 downto index*word'length) <= val;
 
     if debug_logs then
-      report "value" & to_hstring(val) & "written to register " & to_hstring(addr);
+      report "value " & to_hstring(val) & " written to register " & to_hstring(addr);
     end if;
   end;
 
 begin
-  -- one-reg
-  regs(32*16-1 downto 32*15) <= "11111111111111111111111111111111";
-
   reg_r_a_val <= addr_to_reg_val(reg_r_a, regs);
   reg_r_b_val <= addr_to_reg_val(reg_r_b, regs);
   reg_r_c_val <= addr_to_reg_val(reg_r_c, regs);
