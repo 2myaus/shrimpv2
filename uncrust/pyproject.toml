@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "uncrust"
+version = "0.1.0"
+description = "A simple assembler for shrimpv2"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+uncrust = "uncrust:main"
+padx1000 = "padx1000:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["uncrust", "padx1000"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["test"]

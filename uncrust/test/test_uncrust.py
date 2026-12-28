@@ -1,10 +1,11 @@
-import subprocess
-import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 
-from uncrust import AssemblyError, assemble, encode_instruction
+from uncrust import AssemblyError, assemble, encode_instruction, main
 
 
 class EncodingTests(unittest.TestCase):
@@ -32,7 +33,24 @@ class EncodingTests(unittest.TestCase):
                 self.assertEqual(assemble(source), bytes.fromhex(expected))
 
     def test_register_aliases(self):
-        names = "sp ra a0 a1 a2 a3 a4 s0 s1 s2 s3 s4 s5 t0 t1 f".split()
+        names = [
+            "sp",
+            "ra",
+            "a0",
+            "a1",
+            "a2",
+            "a3",
+            "a4",
+            "s0",
+            "s1",
+            "s2",
+            "s3",
+            "s4",
+            "s5",
+            "t0",
+            "t1",
+            "f",
+        ]
         for index, name in enumerate(names):
             with self.subTest(name=name):
                 self.assertEqual(encode_instruction("li", ["0", name]), 0xD000 | index)
@@ -42,7 +60,9 @@ class EncodingTests(unittest.TestCase):
                 )
 
     def test_comments_case_and_integer_notation(self):
-        source = "\n# comment\n; comment\nLi -0x1, T0 # suffix\nAdDsI 0b1010 T0; suffix\n"
+        source = (
+            "\n# comment\n; comment\nLi -0x1, T0 # suffix\nAdDsI 0b1010 T0; suffix\n"
+        )
         self.assertEqual(assemble(source), bytes.fromhex("fd df ad b0"))
         self.assertEqual(assemble("LI +0o17 r0"), bytes.fromhex("f0 d0"))
         self.assertEqual(assemble("\n # empty\n; still empty"), b"")
@@ -50,8 +70,12 @@ class EncodingTests(unittest.TestCase):
     def test_signed_immediate_limits(self):
         for mnemonic in ("addi", "bezi", "srai", "li", "bnezi"):
             with self.subTest(mnemonic=mnemonic):
-                self.assertEqual(encode_instruction(mnemonic, ["-128", "sp"]) & 0xFFF, 0x800)
-                self.assertEqual(encode_instruction(mnemonic, ["127", "f"]) & 0xFFF, 0x7FF)
+                self.assertEqual(
+                    encode_instruction(mnemonic, ["-128", "sp"]) & 0xFFF, 0x800
+                )
+                self.assertEqual(
+                    encode_instruction(mnemonic, ["127", "f"]) & 0xFFF, 0x7FF
+                )
                 for value in ("-129", "128", "0xff"):
                     with self.assertRaises(AssemblyError):
                         assemble(f"{mnemonic} {value} a0")
@@ -95,8 +119,12 @@ loop: ADDI -1 t0
 self: BNEZI self f
 done:
 """
-        self.assertEqual(assemble(source), bytes.fromhex("3d d0 fd 4f ed ef 12 70 ff ef"))
-        self.assertEqual(assemble("BNEZI next f\nnext: LI 0 f"), assemble("BNEZI 0 f\nLI 0 f"))
+        self.assertEqual(
+            assemble(source), bytes.fromhex("3d d0 fd 4f ed ef 12 70 ff ef")
+        )
+        self.assertEqual(
+            assemble("BNEZI next f\nnext: LI 0 f"), assemble("BNEZI 0 f\nLI 0 f")
+        )
         self.assertEqual(assemble("BEZI entry f\nentry: alias:"), assemble("BEZI 0 f"))
 
     def test_branch_range_limits(self):
@@ -120,7 +148,10 @@ done:
             ("BEZI missing a0", "line 1: undefined label 'missing'"),
             ("Loop: BNEZI loop a0", "line 1: undefined label 'loop'"),
         ):
-            with self.subTest(source=source), self.assertRaises(AssemblyError) as raised:
+            with (
+                self.subTest(source=source),
+                self.assertRaises(AssemblyError) as raised,
+            ):
                 assemble(source)
             self.assertEqual(str(raised.exception), message)
 
@@ -128,10 +159,23 @@ done:
 class ErrorTests(unittest.TestCase):
     def test_invalid_operands_and_instructions(self):
         for source in (
-            "NOPE a0", "ADD a0 a1", "LI 1 a0 extra", "LI", "MEM 0 a0",
-            "LI 0 a5", "LI 0 s6", "LI 0 r16", "LI 0 2", "LI 1.5 a0",
-            "MEM 16 a0 a1", "MEM -1 a0 a1", "MEM 0 1 a0",
-            "JALR -1 ra f", "JALR 16 ra f", "ESCP 16 0 0", "ESCP 0 bad 0",
+            "NOPE a0",
+            "ADD a0 a1",
+            "LI 1 a0 extra",
+            "LI",
+            "MEM 0 a0",
+            "LI 0 a5",
+            "LI 0 s6",
+            "LI 0 r16",
+            "LI 0 2",
+            "LI 1.5 a0",
+            "MEM 16 a0 a1",
+            "MEM -1 a0 a1",
+            "MEM 0 1 a0",
+            "JALR -1 ra f",
+            "JALR 16 ra f",
+            "ESCP 16 0 0",
+            "ESCP 0 bad 0",
         ):
             with self.subTest(source=source), self.assertRaises(AssemblyError):
                 assemble(source)
@@ -143,10 +187,16 @@ class ErrorTests(unittest.TestCase):
 
 class CommandLineTests(unittest.TestCase):
     def run_assembler(self, *arguments):
-        return subprocess.run(
-            [sys.executable, str(Path(__file__).with_name("uncrust.py")), *map(str, arguments)],
-            capture_output=True,
-            text=True,
+        stdout, stderr = StringIO(), StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            try:
+                returncode = main(list(map(str, arguments)))
+            except SystemExit as error:
+                returncode = error.code
+        return SimpleNamespace(
+            returncode=returncode,
+            stdout=stdout.getvalue(),
+            stderr=stderr.getvalue(),
         )
 
     def test_cli_output_and_error_preserves_existing_output(self):
@@ -180,6 +230,12 @@ class CommandLineTests(unittest.TestCase):
 
     def test_cli_argument_errors(self):
         self.assertEqual(self.run_assembler().returncode, 2)
+
+    def test_cli_help(self):
+        result = self.run_assembler("--help")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("usage: uncrust", result.stdout)
+        self.assertEqual(result.stderr, "")
 
 
 if __name__ == "__main__":

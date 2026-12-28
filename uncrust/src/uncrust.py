@@ -1,5 +1,6 @@
-#!/usr/bin/env python3
 """uncrust: assemble shrimpv2 source into little-endian 16-bit instructions."""
+
+from __future__ import annotations
 
 import argparse
 import re
@@ -42,7 +43,6 @@ REGISTER_NAMES = [
     "t1",
     "f",
 ]
-
 REGISTERS = {name: index for index, name in enumerate(REGISTER_NAMES)} | {
     f"r{index}": index for index in range(16)
 }
@@ -125,11 +125,11 @@ def assemble(source: str) -> bytes:
     return bytes(output)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="uncrust", description=__doc__)
     parser.add_argument("source", type=Path, help="assembly source file (.crust)")
     parser.add_argument("output", type=Path, help="output binary file")
-    arguments = parser.parse_args()
+    arguments = parser.parse_args(argv)
     try:
         source = arguments.source.read_text(encoding="utf-8")
         binary = assemble(source)

@@ -3,9 +3,13 @@
 A single-file shrimpv2 assembler using only the Python standard library (Python 3.9+).
 
 ```sh
-python3 uncrust.py example.crust program.bin
-python3 -m unittest -v
+python3 -m pip install -e .
+uncrust example.crust program.bin
+python3 -m unittest discover -s test -v
 ```
+
+The Python modules are in `src/`, and tests are in `test/`. An editable install
+makes changes in `src/` available to the installed commands and imports.
 
 The output is a flat sequence of little-endian 16-bit instructions. Load its first
 byte at `0x00001000`, the standard's reset program address. No header, padding,
@@ -14,10 +18,17 @@ or entry-point metadata is emitted.
 To create an image loaded at address zero, with the program starting at `0x1000`:
 
 ```sh
-python3 padx1000.py program.bin image.bin
+padx1000 program.bin image.bin
 ```
 
 This prepends exactly 4096 zero bytes and preserves all of the program bytes.
+
+Both tools can also run directly without installation:
+
+```sh
+python3 src/uncrust.py example.crust program.bin
+python3 src/padx1000.py program.bin image.bin
+```
 
 ## Source syntax
 
@@ -103,3 +114,14 @@ Invalid source raises `AssemblyError`, a `ValueError` subclass. `assemble` adds
 the source line number. The CLI also includes the input filename, exits with
 status 1 on assembly or I/O errors, and assembles the whole input before opening
 the output file. Argument errors exit with status 2.
+
+The file-based command interface can also be called directly from Python:
+
+```python
+from uncrust import main
+
+main(["example.crust", "program.bin"])
+```
+
+`main` returns 0 on success and raises `SystemExit` with the exit status on errors.
+Calling `main()` without an argument list reads the command-line arguments.

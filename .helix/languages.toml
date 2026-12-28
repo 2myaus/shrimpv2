@@ -1,3 +1,7 @@
 [[language]]
 name = "vhdl"
 roots = ["vhdl_ls.toml"]
+
+[[language]]
+name = "python"
+roots = ["pyproject.toml"]
