@@ -1,0 +1,31 @@
+package alu_function is
+  type alu_function is (alu_add, alu_sub, alu_and, alu_or, alu_xor, alu_sra);
+end package;
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+use work.types.all;
+use work.alu_function.all;
+
+entity alu is
+  port(
+    in_a : in word;
+    in_b : in word;
+    func : in alu_function;
+
+    out_a : out word
+  );
+end entity alu;
+
+architecture rtl of alu is
+begin
+  out_a <=
+    std_logic_vector(unsigned(in_a) + unsigned(in_b)) when func = alu_add
+    else std_logic_vector(unsigned(in_a) - unsigned(in_b)) when func = alu_sub
+    else std_logic_vector(shift_right(signed(in_a), to_integer(signed(in_b)))) when func = alu_sra
+    else in_a and in_b when func = alu_and
+    else in_a or in_b when func = alu_or
+    else in_a xor in_b when func = alu_xor;
+end architecture rtl;

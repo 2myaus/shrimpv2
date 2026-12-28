@@ -36,7 +36,7 @@ package types is
   constant CPUOP_JALR : cpu_opcode := "1100";
   constant CPUOP_LI : cpu_opcode := "1101";
   constant CPUOP_BNEZI : cpu_opcode := "1110";
-  constant CPUOP_LOAD_IMM : cpu_opcode := "1111";
+  constant CPUOP_ESCP : cpu_opcode := "1111";
 
   subtype cpu_instruction is std_logic_vector(15 downto 0);
 

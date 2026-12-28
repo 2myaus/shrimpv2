@@ -1,0 +1,211 @@
+"""Reference assembler and instruction interpreter used for shrimpv2_full.crust.
+
+Python 3.9+, standard library only. Run without -O (checks use assertions):
+    python3 shrimpv2_reference.py shrimpv2_full.crust
+    python3 shrimpv2_reference.py shrimpv2_full.crust --baseline-only
+
+The assembler and Machine execution core are unchanged from the validation run;
+only file paths and command-line handling were made portable for this delivery.
+
+Scope: a functional, instruction-level validation harness for this suite, with
+read-only code at 0x1000 and ordinary data restricted to initialized bytes 0..999.
+It is not a cycle-accurate model or a general platform/memory-controller emulator.
+JALR FUNC is unsigned per Instruction Details; unsupported ESCP is a no-op.
+All architectures use the base execution core; nonzero RA only tests the suite's
+extension-skip path, not any implemented subarchitecture instructions.
+
+Machine(binary, source, arch=0, mutation=None, ramfill=0xcc) exposes registers r,
+RAM mem, PC pc, opcode/FUNC coverage, read-to-f counts, and completion result.
+assemble(Path(...)) returns (binary, source_map, labels). A MEM byte write to
+0xffffffff stops execution; the suite writes 0 for pass and nonzero for failure.
+The byte-width requirement is a suite check, not an ISA-wide MMIO rule.
+The assembler accepts the crust subset emitted by the suite, including aliases
+and BEZI/BNEZI labels; use the supplied uncrust assembler for its full syntax.
+The default run checks three reset IDs and 33 deliberately faulty ISA variants.
+A separate suppressed-read mutant demonstrates why read-to-f needs bus checks.
+"""
+from pathlib import Path
+from collections import Counter
+import argparse, re, struct, sys
+REGS=['sp','ra','a0','a1','a2','a3','a4','s0','s1','s2','s3','s4','s5','t0','t1','f']; RID={x:i for i,x in enumerate(REGS)}
+OP=['AND','OR','XOR','ADD','ADDI','SUB','BGE','BEZI','SRA','SRAI','MEM','ADDSI','JALR','LI','BNEZI','ESCP']
+M=0xffffffff
+
+def signed(n,bits=32):
+    n&=(1<<bits)-1
+    return n-(1<<bits) if n>>(bits-1) else n
+
+def assemble(path):
+    labels={}; items=[]; pc=0x1000
+    for lineno,line in enumerate(path.read_text().splitlines(),1):
+        line=re.split('[#;]',line)[0].strip()
+        if not line: continue
+        if ':' in line:
+            name,line=line.split(':',1); name=name.strip()
+            assert re.fullmatch('[A-Za-z_][A-Za-z_0-9]*',name), (lineno,name)
+            assert name not in labels
+            labels[name]=pc; line=line.strip()
+            if not line: continue
+        bits=re.split('[,\\s]+',line); items.append((pc,lineno,bits[0].upper(),[s.lower() if s.lower() in RID else s for s in bits[1:]])); pc+=2
+    binary=bytearray(); source={}
+    for pc,line,op,args in items:
+        n=OP.index(op); source[pc]=(line,op,args)
+        if n in [0,1,2,3,5,6,8]:
+            assert len(args)==3; a,b,c=[RID[x] for x in args]; word=(n<<12)|(a<<8)|(b<<4)|c
+        elif n in [4,7,9,11,13,14]:
+            assert len(args)==2; imm,c=args; c=RID[c]
+            if imm in labels:
+                assert n in (7,14); imm=(labels[imm]-pc-2)//2
+            else: imm=int(imm,0)
+            assert (0<=imm<=255) if n==11 else (-128<=imm<=127),(line,op,imm)
+            word=(n<<12)|((imm&255)<<4)|c
+        else:
+            assert len(args)==3; f=int(args[0],0); assert 0<=f<16
+            b=RID[args[1]] if args[1] in RID else int(args[1],0); c=RID[args[2]] if args[2] in RID else int(args[2],0)
+            assert 0<=b<16 and 0<=c<16
+            if n!=15: assert args[1] in RID and args[2] in RID
+            word=(n<<12)|(f<<8)|(b<<4)|c
+        binary+=word.to_bytes(2,'little')
+    return bytes(binary),source,labels
+
+class Machine:
+    def __init__(self,binary,source,arch=0,mutation=None,ramfill=0xcc):
+        self.code=binary; self.source=source; self.mem=bytearray([ramfill]*1000); self.r=[0]*16; self.r[1]=arch; self.r[15]=M
+        self.pc=0x1000; self.steps=0; self.result=None; self.ops=Counter(); self.funcs=Counter(); self.read_f=Counter(); self.mutation=mutation
+        self.initialized=bytearray(1000); self.highest_data=-1; self.min_data=1000; self.visited=set(); self.write_events=0
+    def load(self,addr,width):
+        assert 0<=addr and addr+width<=1000,('read bounds',hex(self.pc),hex(addr),width,self.case())
+        assert all(self.initialized[addr:addr+width]),('uninitialized read',hex(self.pc),addr,width,self.case())
+        return int.from_bytes(self.mem[addr:addr+width],'little')
+    def store(self,addr,width,value):
+        if addr==M:
+            assert width==1,('completion width',width)
+            self.result=value&255; return
+        assert 0<=addr and addr+width<=1000,('write bounds',hex(self.pc),hex(addr),width,self.case())
+        self.mem[addr:addr+width]=(value&((1<<(8*width))-1)).to_bytes(width,'little')
+        self.initialized[addr:addr+width]=bytes([1]*width)
+        self.highest_data=max(self.highest_data,addr+width-1); self.min_data=min(self.min_data,addr); self.write_events+=1
+    def case(self): return int.from_bytes(self.mem[68:72],'little')
+    def run(self,limit=200000):
+        while self.result is None:
+            assert self.steps<limit,('watchdog',hex(self.pc),self.case())
+            assert self.pc in self.source,('PC outside program',hex(self.pc),self.case())
+            pc=self.pc; pos=pc-0x1000; w=int.from_bytes(self.code[pos:pos+2],'little'); op=w>>12; a=(w>>8)&15; b=(w>>4)&15; c=w&15; imm=signed((w>>4)&255,8)
+            A=self.r[a]; B=self.r[b]; C=self.r[c]; nxt=(pc+2)&M; out=None; m=self.mutation
+            self.ops[OP[op]]+=1; self.visited.add(pc); self.steps+=1
+            if op==0: out=A&B if m!='and_or' else A|B
+            elif op==1: out=A|B if m!='or_xor' else A^B
+            elif op==2: out=A^B if m!='xor_or' else A|B
+            elif op==3: out=A+B if m!='add_sub' else A-B
+            elif op==4: out=C+(imm if m!='addi_unsigned' else (w>>4)&255)
+            elif op==5: out=A-B if m!='sub_reverse' else B-A
+            elif op==6:
+                taken=(signed(A)>=signed(B)) if m!='bge_unsigned' else A>=B
+                if taken:
+                    nxt=pc+2+(C if m!='bge_scaled' else 2*C)
+                    if m=='bge_no_plus2': nxt-=2
+                    out=pc+2 if m!='bge_bad_link' else pc
+                elif m=='bge_always_link': out=pc+2
+            elif op==7:
+                if C==0:
+                    nxt=pc+2+2*imm
+                    if m=='bezi_no_plus2': nxt-=2
+                    if m!='bezi_no_link': out=pc+2
+                elif m=='bezi_always_link': out=pc+2
+            elif op==8:
+                count=signed(B)
+                if m=='sra_mask_count': count=B&31
+                if count>=32: out=M if A&0x80000000 else 0
+                elif count<=-32: out=0
+                elif count<0: out=A<<-count
+                else: out=(A if m=='sra_logical' else signed(A))>>count
+            elif op==9:
+                count=imm
+                if m=='srai_mask_count': count=(w>>4)&31
+                if count>=32: out=M if C&0x80000000 else 0
+                elif count<=-32: out=0
+                elif count<0: out=C<<-count
+                else: out=(C if m=='srai_logical' else signed(C))>>count
+            elif op==10:
+                self.funcs[('MEM',a)]+=1
+                width=[1,2,4,4][a&3]
+                if m=='mem_width3_half' and a&3==3: width=2
+                address=B if m!='mem_align_down' else B&~(width-1)
+                if a&8:
+                    if m=='mem_write_signbit_noop' and a&4: pass
+                    else:
+                        data=C
+                        if m=='mem_big_endian': data=int.from_bytes((C&((1<<(width*8))-1)).to_bytes(width,'little'),'big')
+                        self.store(address,width,data)
+                else:
+                    if m=='mem_discard_no_read' and c==15: pass
+                    else:
+                        out=self.load(address,width)
+                        if c==15: self.read_f[a]+=1
+                        if m=='mem_big_endian': out=int.from_bytes(out.to_bytes(width,'little'),'big')
+                        if a&4 and width<4 and m!='mem_no_sign_extend': out=signed(out,width*8)
+            elif op==11: out=(C<<8)+((w>>4)&255 if m!='addsi_signed' else imm)
+            elif op==12:
+                self.funcs[('JALR',a)]+=1
+                nxt=B+2*(a if m!='jalr_signed_func' else signed(a,4)); out=pc+2
+                if m=='jalr_alias_new_base' and b==c: nxt=out+2*a
+                if m=='jalr_bad_link': out=pc
+            elif op==13: out=imm if m!='li_unsigned' else ((w>>4)&255)
+            elif op==14:
+                if C!=0:
+                    nxt=pc+2+2*imm
+                    if m=='bnezi_link': out=pc+2
+                    if m=='bnezi_no_plus2': nxt-=2
+            elif op==15:
+                self.funcs[('ESCP',a)]+=1
+                if m=='escp_clobber' and a==9: out=0
+            if out is not None and (c!=15 or m=='f_writable'): self.r[c]=out&M
+            if m!='f_writable': self.r[15]=M
+            self.pc=(nxt&M) if m=='pc_odd_not_masked' else ((nxt&M)&~1)
+        return self.result
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('source', nargs='?', type=Path, default=Path(__file__).with_name('shrimpv2_full.crust'), help='crust suite (default: sibling shrimpv2_full.crust)')
+    parser.add_argument('--baseline-only', action='store_true', help='skip the deliberate-fault experiments')
+    parser.add_argument('--bin-output', type=Path, help='optionally write the assembled little-endian code image')
+    args=parser.parse_args(argv)
+    if not __debug__:
+        parser.error('run without Python -O; this harness uses assertions')
+    binary,src,labels=assemble(args.source)
+    if args.bin_output is not None: args.bin_output.write_bytes(binary)
+    print(f'Assembled {len(binary)} bytes, {len(src)} instructions, {len(labels)} labels')
+    for arch in [0,0x12345678,0xffffffff]:
+        machine=Machine(binary,src,arch=arch,ramfill=0xcc if not arch else 0x53)
+        result=machine.run()
+        print('RUN',hex(arch),'result',result,'steps',machine.steps,'case',machine.case(),'report',list(struct.unpack('<8I',machine.mem[64:96])),'data max',machine.highest_data)
+        if result!=0:
+            case=machine.case(); print('FAIL CASE',case)
+            sys.exit(1)
+        assert machine.load(64,4)==1
+        assert machine.load(80,4)==(1 if arch==0 else 0)
+        if arch==0:
+            assert set(machine.ops)==set(OP)
+            for op,ran in [('MEM',16),('JALR',16),('ESCP',16)]:
+                assert {f for (o,f) in machine.funcs if o==op}==set(range(ran))
+            assert machine.read_f==Counter({func:2 for func in range(8)})
+    if args.baseline_only:
+        print('PASS: baseline runs and instruction/FUNC/read-to-f coverage.')
+        return 0
+    mutations=['and_or','or_xor','xor_or','add_sub','addi_unsigned','sub_reverse','bge_unsigned','bge_scaled','bge_no_plus2','bge_bad_link','bge_always_link','bezi_no_plus2','bezi_no_link','bezi_always_link','sra_mask_count','sra_logical','srai_mask_count','srai_logical','mem_width3_half','mem_align_down','mem_write_signbit_noop','mem_big_endian','mem_no_sign_extend','addsi_signed','jalr_signed_func','jalr_alias_new_base','jalr_bad_link','li_unsigned','bnezi_link','bnezi_no_plus2','escp_clobber','f_writable','pc_odd_not_masked']
+    for mutation in mutations:
+        machine=Machine(binary,src,mutation=mutation)
+        try:
+            result=machine.run(); detected=result!=0; why=f'exit={result}'
+        except (AssertionError,OverflowError) as exc:
+            detected=True; why=str(exc)
+        print('MUTANT',mutation,'detected' if detected else 'SURVIVED','case',machine.case(),why)
+        assert detected,mutation
+    # RAM cannot reveal a suppressed read-to-f; a transaction monitor can.
+    m=Machine(binary,src,mutation='mem_discard_no_read'); assert m.run()==0; assert not m.read_f
+    print('PASS: all runs, coverage, and observable mutations; bus monitor required for suppressed read-to-f.')
+
+    return 0
+
+if __name__=='__main__':
+    raise SystemExit(main())
