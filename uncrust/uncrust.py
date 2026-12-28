@@ -5,7 +5,6 @@ import argparse
 import re
 from pathlib import Path
 
-
 INSTRUCTIONS = {
     "and": (0x0, "rrr"),
     "or": (0x1, "rrr"),
@@ -25,9 +24,28 @@ INSTRUCTIONS = {
     "escp": (0xF, "nxx"),
 }
 
-REGISTER_NAMES = "sp ra a0 a1 a2 a3 a4 s0 s1 s2 s3 s4 s5 t0 t1 f".split()
-REGISTERS = {name: index for index, name in enumerate(REGISTER_NAMES)}
-REGISTERS.update({f"r{index}": index for index in range(16)})
+REGISTER_NAMES = [
+    "sp",
+    "ra",
+    "a0",
+    "a1",
+    "a2",
+    "a3",
+    "a4",
+    "s0",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "s5",
+    "t0",
+    "t1",
+    "f",
+]
+
+REGISTERS = {name: index for index, name in enumerate(REGISTER_NAMES)} | {
+    f"r{index}": index for index in range(16)
+}
 
 # r: register, i: signed byte, u: unsigned byte, n: nibble, x: register or nibble.
 FIELDS = {
@@ -84,7 +102,7 @@ def assemble(source: str) -> bytes:
             if name in labels:
                 raise AssemblyError(f"line {line_number}: duplicate label '{name}'")
             labels[name] = len(instructions)
-            line = line[match.end():].lstrip()
+            line = line[match.end() :].lstrip()
         if line:
             instructions.append((line_number, re.split(r"[\s,]+", line)))
 
