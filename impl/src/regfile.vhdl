@@ -22,7 +22,9 @@ entity regfile is
 
     reg_r_a_val : out word; -- Value in reg_r_a
     reg_r_b_val : out word;  -- Value in reg_r_b
-    reg_r_c_val : out word  -- Value in reg_r_c
+    reg_r_c_val : out word;  -- Value in reg_r_c
+
+    rst : in std_logic
   );
 end entity;
 
@@ -55,12 +57,22 @@ architecture rtl of regfile is
     end if;
   end;
 
+  procedure reset is begin
+    regs <= (others => '0');
+  end procedure reset;
+
 begin
   reg_r_a_val <= addr_to_reg_val(reg_r_a, regs);
   reg_r_b_val <= addr_to_reg_val(reg_r_b, regs);
   reg_r_c_val <= addr_to_reg_val(reg_r_c, regs);
 
-  process(clock) is
+  init_rst: process(rst) is begin
+    if rising_edge(rst) then
+      reset;
+    end if;
+  end process;
+
+  cyc: process(clock) is
   begin
     if rising_edge(clock) and reg_write_enable = '1' then
       write_reg_val(reg_w_a, write_val, regs);

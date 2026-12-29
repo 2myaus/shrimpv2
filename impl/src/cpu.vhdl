@@ -13,9 +13,13 @@ use work.alu_function.all;
 entity cpu is
   port(
     clock : in std_logic;
+    rst : in std_logic;
 
-    wb_master_in : in t_wishbone_master_in; -- wishbone to memory
-    wb_master_out : out t_wishbone_master_out
+    wb_master_in_data : in t_wishbone_master_in; -- wishbone to memory, for data
+    wb_master_out_data : out t_wishbone_master_out;
+
+    wb_master_in_instruction : in t_wishbone_master_in; -- wishbone to memory, for reading instructions
+    wb_master_out_instruction : out t_wishbone_master_out
   );
 end entity cpu;
 
@@ -42,7 +46,20 @@ architecture rtl of cpu is
   signal instruction_std : cpu_instruction_std;
   signal instruction_imm : cpu_instruction_imm;
   signal instruction_misc : cpu_instruction_misc;
+
+  signal program_counter : word := x"00001000";
+
+  signal wb_instruction_out_stb : std_logic;
+
+  procedure reset is begin
+    program_counter <= x"00001000";
+  end procedure reset;
 begin
+  init_reset : process(rst) is begin
+    if rising_edge(rst) then
+      reset;
+    end if;
+  end process;
   instruction_std.opcode <= instruction(15 downto 12);
   instruction_std.reg_operand_a <= instruction(11 downto 8);
   instruction_std.reg_operand_b <= instruction(7 downto 4);
@@ -59,6 +76,19 @@ begin
 
   opcd <= instruction_std.opcode;
 
+  wb_master_out_instruction.cyc <= clock;
+  wb_master_out_instruction.sel <= "0011";
+  wb_master_out_instruction.adr <= program_counter;
+  wb_master_out_instruction.we <= '0';
+  wb_master_out_instruction.dat <= (others => '0');
+  wb_master_out_instruction.stb <= wb_instruction_out_stb;
+
+  instruction <= wb_master_in_instruction.dat;
+  ack   : std_logic;
+  err   : std_logic;
+  rty   : std_logic;
+  stall : std_logic;
+
   registers : entity work.regfile
     port map(
       clock => clock,
@@ -70,7 +100,8 @@ begin
       write_val => reg_w_val,
       reg_r_a_val => reg_r_a_out,
       reg_r_b_val => reg_r_b_out,
-      reg_r_c_val => reg_r_c_out
+      reg_r_c_val => reg_r_c_out,
+      rst => rst
     );
 
   alu : entity work.alu
@@ -85,6 +116,7 @@ begin
     reg_r_a <= instruction_std.reg_operand_a;
     reg_r_b <= instruction_std.reg_operand_b;
     reg_r_c <= instruction_std.reg_c;
+    reg_w_a <= instruction_std.reg_c;
 
     bit_ops: if opcd = cpuop_add
       or opcd = cpuop_sub
