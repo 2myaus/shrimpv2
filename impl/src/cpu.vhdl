@@ -132,6 +132,7 @@ begin
 
     reg_w_val <= alu_out;
     reg_w_en <= '1';
+    pc_alu_w_en <= '0';
 
     alu_func <=
       alu_add when opcd = cpuop_add
@@ -150,6 +151,7 @@ begin
 
     reg_w_val <= alu_out;
     reg_w_en <= '1';
+    pc_alu_w_en <= '0';
 
     alu_func <=
       alu_add when opcd = cpuop_addi
@@ -162,17 +164,19 @@ begin
   addsi: if opcd = cpuop_addsi generate
     reg_w_val <= word(shift_left(unsigned(reg_r_c_out), 8)) or word(resize(unsigned(instruction_imm.data), word'length));
     reg_w_en <= '1';
+    pc_alu_w_en <= '0';
   end generate;
 
   li: if opcd = cpuop_li generate
     reg_w_val <= word(resize(signed(instruction_imm.data), word'length));
     reg_w_en <= '1';
+    pc_alu_w_en <= '0';
   end generate;
 
   bge: if opcd = cpuop_bge generate
     alu_func <= alu_add;
 
-    alu_in_a <= program_counter;
+    alu_in_a <= program_counter_next;
     alu_in_b <= reg_r_c_out;
 
     reg_w_val <= program_counter_next;
@@ -180,11 +184,49 @@ begin
     reg_w_en <= '1' when signed(reg_r_a_out) > signed(reg_r_b_out) else '0';
     pc_alu_w_en <= reg_w_en;
   end generate;
-  -- bezi
-  -- mem
-  -- jalr
-  -- bnezi
-  -- escp
+
+  bezi: if opcd = cpuop_bezi generate
+    alu_func <= alu_add;
+
+    alu_in_a <= program_counter_next;
+    alu_in_b <= word(resize(shift_left(signed(instruction_imm.data), 1), word'length));
+
+    reg_w_val <= program_counter_next;
+
+    reg_w_en <= '1' when reg_r_c_out = x"00000000" else '0';
+    pc_alu_w_en <= reg_w_en;
+  end generate;
+
+  mem: if opcd = cpuop_mem generate
+    -- TODO
+  end generate;
+
+  jalr: if opcd = cpuop_jalr generate
+    alu_func <= alu_add;
+
+    alu_in_a <= reg_r_b_out;
+    alu_in_b <= word(resize(shift_left(unsigned(instruction_misc.func), 1), word'length));
+
+    reg_w_val <= program_counter_next;
+
+    reg_w_en <= '1';
+    pc_alu_w_en <= reg_w_en;
+  end generate;
+
+  bnezi: if opcd = cpuop_bnezi generate
+    alu_func <= alu_add;
+
+    alu_in_a <= program_counter_next;
+    alu_in_b <= word(resize(shift_left(signed(instruction_imm.data), 1), word'length));
+
+    pc_alu_w_en <= '1' when reg_r_c_out /= x"00000000" else '0';
+    reg_w_en <= '0';
+  end generate;
+
+  escp: if opcd = cpuop_escp generate
+    pc_alu_w_en <= '0';
+    reg_w_en <= '0';
+  end generate;
 
 
   pc_write : process(clock) is begin
