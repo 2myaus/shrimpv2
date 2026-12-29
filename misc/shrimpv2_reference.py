@@ -4,8 +4,8 @@ Python 3.9+, standard library only. Run without -O (checks use assertions):
     python3 shrimpv2_reference.py shrimpv2_full.crust
     python3 shrimpv2_reference.py shrimpv2_full.crust --baseline-only
 
-The assembler and Machine execution core are unchanged from the validation run;
-only file paths and command-line handling were made portable for this delivery.
+The status mapping matches the revised low-word test suite;
+file paths and command-line handling are portable.
 
 Scope: a functional, instruction-level validation harness for this suite, with
 read-only code at 0x1000 and ordinary data restricted to initialized bytes 0..999.
@@ -16,9 +16,15 @@ extension-skip path, not any implemented subarchitecture instructions.
 
 Machine(binary, source, arch=0, mutation=None, ramfill=0xcc) exposes registers r,
 RAM mem, PC pc, opcode/FUNC coverage, read-to-f counts, and completion result.
-assemble(Path(...)) returns (binary, source_map, labels). A MEM byte write to
-0xffffffff stops execution; the suite writes 0 for pass and nonzero for failure.
-The byte-width requirement is a suite check, not an ISA-wide MMIO rule.
+assemble(Path(...)) returns (binary, source_map, labels). Status is a word at
+0x00000000: byte 0 is the result (0 pass, 1 fail, 255 reset-SP failure), byte 2 is
+state (0 initialized, 1 running, 2 stopped); bytes 1 and 3 remain zero. The model
+starts this word at zero; the suite also explicitly initializes it. Status word
+writes in states 0/1 keep executing. State 2 stops execution and sets result to
+byte 0. status_history records the states written by the program: [0, 1, 2].
+The suite writes the full word at each transition so state/result change together.
+The word-width requirement is a suite check, not an ISA-wide MMIO rule.
+Reset snapshots are at 192..255; ordinary data remains within bytes 0..999.
 The assembler accepts the crust subset emitted by the suite, including aliases
 and BEZI/BNEZI labels; use the supplied uncrust assembler for its full syntax.
 The default run checks three reset IDs and 33 deliberately faulty ISA variants.
@@ -72,15 +78,23 @@ class Machine:
     def __init__(self,binary,source,arch=0,mutation=None,ramfill=0xcc):
         self.code=binary; self.source=source; self.mem=bytearray([ramfill]*1000); self.r=[0]*16; self.r[1]=arch; self.r[15]=M
         self.pc=0x1000; self.steps=0; self.result=None; self.ops=Counter(); self.funcs=Counter(); self.read_f=Counter(); self.mutation=mutation
-        self.initialized=bytearray(1000); self.highest_data=-1; self.min_data=1000; self.visited=set(); self.write_events=0
+        self.initialized=bytearray(1000); self.mem[0:4]=bytes(4); self.initialized[0:4]=bytes([1]*4); self.status_history=[]; self.highest_data=-1; self.min_data=1000; self.visited=set(); self.write_events=0
     def load(self,addr,width):
         assert 0<=addr and addr+width<=1000,('read bounds',hex(self.pc),hex(addr),width,self.case())
         assert all(self.initialized[addr:addr+width]),('uninitialized read',hex(self.pc),addr,width,self.case())
         return int.from_bytes(self.mem[addr:addr+width],'little')
     def store(self,addr,width,value):
-        if addr==M:
-            assert width==1,('completion width',width)
-            self.result=value&255; return
+        if addr==0:
+            assert width==4,('status width',width)
+            self.mem[0:4]=(value&M).to_bytes(4,'little')
+            self.initialized[0:4]=bytes([1]*4)
+            state=self.mem[2]
+            assert state in (0,1,2),('invalid run state',state)
+            assert self.mem[1]==0 and self.mem[3]==0,('reserved status bytes',self.mem[0:4])
+            self.status_history.append(state)
+            if state==2: self.result=self.mem[0]
+            return
+        assert addr>=4,('reserved status word',hex(self.pc),addr,width,self.case())
         assert 0<=addr and addr+width<=1000,('write bounds',hex(self.pc),hex(addr),width,self.case())
         self.mem[addr:addr+width]=(value&((1<<(8*width))-1)).to_bytes(width,'little')
         self.initialized[addr:addr+width]=bytes([1]*width)
@@ -182,6 +196,8 @@ def main(argv=None):
         if result!=0:
             case=machine.case(); print('FAIL CASE',case)
             sys.exit(1)
+        assert machine.status_history==[0,1,2],machine.status_history
+        assert machine.load(0,4)==0x00020000
         assert machine.load(64,4)==1
         assert machine.load(80,4)==(1 if arch==0 else 0)
         if arch==0:
