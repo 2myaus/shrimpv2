@@ -13,7 +13,6 @@ use work.instruction_cache_pkg.instruction_cache_state;
 entity cpu is
   port(
     clock : in std_logic;
-    rst : in std_logic;
 
     wb_master_in_data : in t_wishbone_master_in; -- wishbone to memory, for data
     wb_master_out_data : out t_wishbone_master_out;
@@ -54,15 +53,13 @@ architecture rtl of cpu is
   signal pc_alu_w_en : std_logic := '0'; -- whether to write alu out to pc on clock edge
   signal program_counter_next : word;
 
-  procedure reset is begin
-    program_counter <= x"00001000";
-  end procedure reset;
+  signal wb_cyc : std_logic := '0';
+  signal wb_stb : std_logic := '0';
+  signal wb_ack_i : std_logic;
+  signal mem_data_i : word;
+
+  signal instruction_complete : boolean;
 begin
-  init_reset : process(rst) is begin
-    if rising_edge(rst) then
-      reset;
-    end if;
-  end process;
   instruction_std.opcode <= instruction(15 downto 12);
   instruction_std.reg_operand_a <= instruction(11 downto 8);
   instruction_std.reg_operand_b <= instruction(7 downto 4);
@@ -79,9 +76,32 @@ begin
 
   opcd <= instruction_std.opcode;
 
-  reg_w_en_out <= reg_w_en when instruction_read_state = ready else '0';
+  instruction_complete <=
+    (wb_cyc = '1' and wb_ack_i = '1')
+    or (wb_cyc = '0'
+    and instruction_read_state = ready
+    and opcd /= cpuop_mem);
+
+  reg_w_en_out <= reg_w_en when instruction_complete else '0';
+
+  wb_stb <= wb_cyc;
 
   program_counter_next <= word( unsigned(program_counter) + 2 );
+
+  wb_master_out_data.we <= instruction_misc.func(3);
+  wb_master_out_data.dat <= reg_r_c_out;
+  wb_master_out_data.sel <=
+    "1111" when instruction_misc.func(1) = '1' else "0011" when instruction_misc.func(0) = '1' else "0001";
+  wb_master_out_data.cyc <= wb_cyc;
+  wb_master_out_data.stb <= wb_stb;
+  wb_master_out_data.adr <= reg_r_b_out;
+  wb_ack_i <= wb_master_in_data.ack;
+  mem_data_i <=
+    wb_master_in_data.dat when instruction_misc.func(1) = '1'
+    else word(resize(unsigned(wb_master_in_data.dat(halfword'high downto 0)), word'length)) when instruction_misc.func(0) = '1' and instruction_misc.func(2) = '0'
+    else word(resize(unsigned(wb_master_in_data.dat(byte'high downto 0)), word'length)) when instruction_misc.func(2) = '0'
+    else word(resize(signed(wb_master_in_data.dat(halfword'high downto 0)), word'length)) when instruction_misc.func(0) = '1' and instruction_misc.func(2) = '1'
+    else word(resize(signed(wb_master_in_data.dat(byte'high downto 0)), word'length));
 
   instruction_reader : entity work.instruction_cache
     port map(
@@ -106,7 +126,7 @@ begin
       reg_r_a_val => reg_r_a_out,
       reg_r_b_val => reg_r_b_out,
       reg_r_c_val => reg_r_c_out,
-      rst => rst
+      rst => '0'
     );
 
   alu : entity work.alu
@@ -123,119 +143,138 @@ begin
   reg_r_c <= instruction_std.reg_c;
   reg_w_a <= instruction_std.reg_c;
 
-  bit_ops: if opcd = cpuop_add
-    or opcd = cpuop_sub
-    or opcd = cpuop_or
-    or opcd = cpuop_and
-    or opcd = cpuop_xor
-    or opcd = cpuop_sra generate
-
-    reg_w_val <= alu_out;
-    reg_w_en <= '1';
-    pc_alu_w_en <= '0';
-
-    alu_func <=
-      alu_add when opcd = cpuop_add
-      else alu_sub when opcd = cpuop_sub
-      else alu_or when opcd = cpuop_or
-      else alu_and when opcd = cpuop_and
-      else alu_xor when opcd = cpuop_xor
-      else alu_sra when opcd = cpuop_sra;
-
-    alu_in_a <= reg_r_a_out;
-    alu_in_b <= reg_r_b_out;
-  end generate;
-
-  imm_math: if opcd = cpuop_addi
-    or opcd = cpuop_srai generate
-
-    reg_w_val <= alu_out;
-    reg_w_en <= '1';
-    pc_alu_w_en <= '0';
-
-    alu_func <=
-      alu_add when opcd = cpuop_addi
-      else alu_sra when opcd = cpuop_srai;
-
-    alu_in_a <= reg_r_c_out;
-    alu_in_b <= word(resize(signed(instruction_imm.data), word'length));
-  end generate;
-
-  addsi: if opcd = cpuop_addsi generate
-    reg_w_val <= word(shift_left(unsigned(reg_r_c_out), 8)) or word(resize(unsigned(instruction_imm.data), word'length));
-    reg_w_en <= '1';
-    pc_alu_w_en <= '0';
-  end generate;
-
-  li: if opcd = cpuop_li generate
-    reg_w_val <= word(resize(signed(instruction_imm.data), word'length));
-    reg_w_en <= '1';
-    pc_alu_w_en <= '0';
-  end generate;
-
-  bge: if opcd = cpuop_bge generate
-    alu_func <= alu_add;
-
-    alu_in_a <= program_counter_next;
-    alu_in_b <= reg_r_c_out;
-
-    reg_w_val <= program_counter_next;
-
-    reg_w_en <= '1' when signed(reg_r_a_out) > signed(reg_r_b_out) else '0';
-    pc_alu_w_en <= reg_w_en;
-  end generate;
-
-  bezi: if opcd = cpuop_bezi generate
-    alu_func <= alu_add;
-
-    alu_in_a <= program_counter_next;
-    alu_in_b <= word(resize(shift_left(signed(instruction_imm.data), 1), word'length));
-
-    reg_w_val <= program_counter_next;
-
-    reg_w_en <= '1' when reg_r_c_out = x"00000000" else '0';
-    pc_alu_w_en <= reg_w_en;
-  end generate;
-
-  mem: if opcd = cpuop_mem generate
-    -- TODO
-  end generate;
-
-  jalr: if opcd = cpuop_jalr generate
-    alu_func <= alu_add;
-
-    alu_in_a <= reg_r_b_out;
-    alu_in_b <= word(resize(shift_left(unsigned(instruction_misc.func), 1), word'length));
-
-    reg_w_val <= program_counter_next;
-
-    reg_w_en <= '1';
-    pc_alu_w_en <= reg_w_en;
-  end generate;
-
-  bnezi: if opcd = cpuop_bnezi generate
-    alu_func <= alu_add;
-
-    alu_in_a <= program_counter_next;
-    alu_in_b <= word(resize(shift_left(signed(instruction_imm.data), 1), word'length));
-
-    pc_alu_w_en <= '1' when reg_r_c_out /= x"00000000" else '0';
-    reg_w_en <= '0';
-  end generate;
-
-  escp: if opcd = cpuop_escp generate
+  instructions: process(all) is
+  begin
     pc_alu_w_en <= '0';
     reg_w_en <= '0';
-  end generate;
+    reg_w_val <= (others => '0');
+    alu_func <= alu_add;
+    alu_in_a <= (others => '0');
+    alu_in_b <= (others => '0');
+
+    case opcd is
+    when cpuop_add
+      | cpuop_sub
+      | cpuop_or
+      | cpuop_and
+      | cpuop_xor
+      | cpuop_sra =>
+
+      reg_w_val <= alu_out;
+      reg_w_en <= '1';
+      pc_alu_w_en <= '0';
+
+      alu_func <=
+        alu_add when opcd = cpuop_add
+        else alu_sub when opcd = cpuop_sub
+        else alu_or when opcd = cpuop_or
+        else alu_and when opcd = cpuop_and
+        else alu_xor when opcd = cpuop_xor
+        else alu_sra when opcd = cpuop_sra;
+
+      alu_in_a <= reg_r_a_out;
+      alu_in_b <= reg_r_b_out;
+
+    when cpuop_addi | cpuop_srai =>
+
+      reg_w_val <= alu_out;
+      reg_w_en <= '1';
+      pc_alu_w_en <= '0';
+
+      alu_func <=
+        alu_add when opcd = cpuop_addi
+        else alu_sra when opcd = cpuop_srai;
+
+      alu_in_a <= reg_r_c_out;
+      alu_in_b <= word(resize(signed(instruction_imm.data), word'length));
+
+    when cpuop_addsi =>
+      reg_w_val <= word(shift_left(unsigned(reg_r_c_out), 8)) or word(resize(unsigned(instruction_imm.data), word'length));
+      reg_w_en <= '1';
+      pc_alu_w_en <= '0';
+
+    when cpuop_li =>
+      reg_w_val <= word(resize(signed(instruction_imm.data), word'length));
+      reg_w_en <= '1';
+      pc_alu_w_en <= '0';
+
+    when cpuop_bge =>
+      alu_func <= alu_add;
+
+      alu_in_a <= program_counter_next;
+      alu_in_b <= reg_r_c_out;
+
+      reg_w_val <= program_counter_next;
+
+      reg_w_en <= '1' when signed(reg_r_a_out) >= signed(reg_r_b_out) else '0';
+      pc_alu_w_en <= reg_w_en;
+
+    when cpuop_bezi =>
+      alu_func <= alu_add;
+
+      alu_in_a <= program_counter_next;
+      alu_in_b <= word(
+        shift_left(resize(signed(instruction_imm.data), word'length), 1)
+      );
+
+      reg_w_val <= program_counter_next;
+
+      reg_w_en <= '1' when reg_r_c_out = x"00000000" else '0';
+      pc_alu_w_en <= reg_w_en;
+
+    when cpuop_mem =>
+      reg_w_val <= mem_data_i;
+      reg_w_en <= '1' when instruction_misc.func(3) = '0' else '0';
+      pc_alu_w_en <= '0';
+      -- Handled in clock edge code below
+
+    when cpuop_jalr =>
+      alu_func <= alu_add;
+
+      alu_in_a <= reg_r_b_out;
+      alu_in_b <= word(
+        shift_left(resize(unsigned(instruction_misc.func), word'length), 1)
+      );
+
+      reg_w_val <= program_counter_next;
+
+      reg_w_en <= '1';
+      pc_alu_w_en <= reg_w_en;
+
+    when cpuop_bnezi =>
+      alu_func <= alu_add;
+
+      alu_in_a <= program_counter_next;
+      alu_in_b <= word(
+        shift_left(resize(signed(instruction_imm.data), word'length), 1)
+      );
+
+      pc_alu_w_en <= '1' when reg_r_c_out /= x"00000000" else '0';
+      reg_w_en <= '0';
+
+    when others =>
+      pc_alu_w_en <= '0';
+      reg_w_en <= '0';
+    end case;
+  end process instructions;
 
 
-  pc_write : process(clock) is begin
+  pc_write : process(clock) is
+  begin
     if rising_edge(clock) then
-      if instruction_read_state = ready then
+      if wb_cyc = '1' then
+        if wb_ack_i = '1' then
+          wb_cyc <= '0';
+        end if;
+      elsif instruction_read_state = ready and opcd = cpuop_mem then
+        wb_cyc <= '1';
+      end if;
 
-        program_counter <= alu_out(alu_out'high downto 1) & "0" when pc_alu_w_en = '1'
+      if instruction_complete then
+        program_counter <=
+          alu_out(alu_out'high downto 1) & "0"
+          when pc_alu_w_en = '1'
           else program_counter_next;
-
       end if;
     end if;
   end process;
