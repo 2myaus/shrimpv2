@@ -22,9 +22,9 @@ entity regfile is
 
     reg_r_a_val : out word; -- Value in reg_r_a
     reg_r_b_val : out word;  -- Value in reg_r_b
-    reg_r_c_val : out word;  -- Value in reg_r_c
+    reg_r_c_val : out word  -- Value in reg_r_c
 
-    rst : in std_logic
+    -- rst : in std_logic
   );
 end entity;
 

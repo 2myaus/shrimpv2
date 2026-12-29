@@ -125,8 +125,7 @@ begin
       write_val => reg_w_val,
       reg_r_a_val => reg_r_a_out,
       reg_r_b_val => reg_r_b_out,
-      reg_r_c_val => reg_r_c_out,
-      rst => '0'
+      reg_r_c_val => reg_r_c_out
     );
 
   alu : entity work.alu
