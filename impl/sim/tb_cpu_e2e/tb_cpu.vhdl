@@ -1,5 +1,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 use std.textio.all;
 
@@ -68,13 +69,19 @@ begin
     clock <= not clock;
   end process clock_cycle;
 
-  check_status: process(clock) is begin
+  check_status: process(clock) is
+    alias cpu_regs is << signal .tb_cpu.processor.registers.regs : std_logic_vector(511 downto 0) >>;
+  begin
     if rising_edge(clock) then
       if last_status_watch_byte /= status_watch_byte then
         if status_watch_byte = x"01" then
           report "GPIO indicates processing started";
         elsif status_watch_byte = x"02" then
-          report "GPIO indicates processing ended; exit code " & to_hstring(gpio_out(7 downto 0));
+          report "GPIO indicates processing ended; exit code " & to_hstring(return_watch_byte);
+
+          if return_watch_byte /= x"00" then
+            report "Registers indicate failure at case " & integer'image(to_integer(unsigned(cpu_regs(95 downto 64))));
+          end if;
 
           assert return_watch_byte = x"00" report "Exited with nonzero";
 
@@ -83,7 +90,7 @@ begin
       end if;
 
       if cycle_count = 256 and status_watch_byte /= x"01" then
-        assert status_watch_byte = x"01" report "No process starting indication after 64 cycles";
+        assert status_watch_byte = x"01" report "No process starting indication after 256 cycles";
         std.env.finish;
       end if;
 

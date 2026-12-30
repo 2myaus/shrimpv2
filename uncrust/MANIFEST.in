@@ -1,0 +1,4 @@
+include example.crust
+recursive-include examples *.crust
+recursive-include docs *.md
+recursive-include test *.py

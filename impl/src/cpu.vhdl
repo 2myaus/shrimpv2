@@ -58,6 +58,10 @@ architecture rtl of cpu is
   signal wb_ack_i : std_logic := '0';
   signal mem_data_i : word := (others => '0');
 
+  signal mem_data_shifted : word := (others => '0'); -- rightshifted so that the desired address is at 0, since we extract word-aligned
+  signal master_out_data_sel_unshifted : std_logic_vector(3 downto 0);
+  signal master_out_data_adr_alignment : natural range 0 to 3 := 0;
+
   signal instruction_complete : boolean := false;
 begin
   instruction_std.opcode <= instruction(15 downto 12);
@@ -88,20 +92,30 @@ begin
 
   program_counter_next <= word( unsigned(program_counter) + 2 );
 
+  master_out_data_adr_alignment <= to_integer(unsigned(wb_master_out_data.adr(1 downto 0)));
+
   wb_master_out_data.we <= instruction_misc.func(3);
-  wb_master_out_data.dat <= reg_r_c_out;
-  wb_master_out_data.sel <=
+  wb_master_out_data.dat <= word(
+    shift_left(unsigned(reg_r_c_out), 8 * master_out_data_adr_alignment)
+  );
+
+  master_out_data_sel_unshifted <=
     "1111" when instruction_misc.func(1) = '1' else "0011" when instruction_misc.func(0) = '1' else "0001";
+  wb_master_out_data.sel <= std_logic_vector(shift_left(unsigned(master_out_data_sel_unshifted), master_out_data_adr_alignment));
+
   wb_master_out_data.cyc <= wb_cyc;
   wb_master_out_data.stb <= wb_stb;
   wb_master_out_data.adr <= reg_r_b_out;
   wb_ack_i <= wb_master_in_data.ack;
+
+  mem_data_shifted <= word(shift_right(unsigned(wb_master_in_data.dat), 8 * master_out_data_adr_alignment));
+
   mem_data_i <=
-    wb_master_in_data.dat when instruction_misc.func(1) = '1'
-    else word(resize(unsigned(wb_master_in_data.dat(halfword'high downto 0)), word'length)) when instruction_misc.func(0) = '1' and instruction_misc.func(2) = '0'
-    else word(resize(unsigned(wb_master_in_data.dat(byte'high downto 0)), word'length)) when instruction_misc.func(2) = '0'
-    else word(resize(signed(wb_master_in_data.dat(halfword'high downto 0)), word'length)) when instruction_misc.func(0) = '1' and instruction_misc.func(2) = '1'
-    else word(resize(signed(wb_master_in_data.dat(byte'high downto 0)), word'length));
+    mem_data_shifted when instruction_misc.func(1) = '1'
+    else word(resize(unsigned(mem_data_shifted(halfword'high downto 0)), word'length)) when instruction_misc.func(0) = '1' and instruction_misc.func(2) = '0'
+    else word(resize(unsigned(mem_data_shifted(byte'high downto 0)), word'length)) when instruction_misc.func(2) = '0'
+    else word(resize(signed(mem_data_shifted(halfword'high downto 0)), word'length)) when instruction_misc.func(0) = '1' and instruction_misc.func(2) = '1'
+    else word(resize(signed(mem_data_shifted(byte'high downto 0)), word'length));
 
   instruction_reader : entity work.instruction_cache
     port map(

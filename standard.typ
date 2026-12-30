@@ -12,7 +12,8 @@ Other memory details, including I/O mapping, are left to the memory controller.
 By convention, the stack grows downwards from the top of the available memory.
 To write new values to the stack, the stack pointer should first be decremented as needed, then memory can be pushed
 
-By convention, the stack pointer should be word-aligned in code. Hardware must support word-unaligned values of SP.
+By convention, the stack pointer should be word-aligned in code.
+Hardware must support arbitrary 32-bit values in SP; memory accesses through SP remain subject to the MEM alignment requirements.
 
 // === Interrupt mapping
 // TODO
@@ -244,7 +245,13 @@ If FUNC\[2\] is 1, values read from memory that are less than 4 bytes will be si
 
 FUNC\[2\] does not affect memory writes. If less than 4 bytes are written to memory, the least-significant bytes in the register are written to the lowest memory address.
 
-The memory address used for reading and writing is the value of register B. Unaligned access is permitted.
+The memory address used for reading and writing is the value of register B.
+The address must be naturally aligned to the transfer size specified by FUNC\[1:0\]:
+byte accesses may use any address, halfword accesses require an address divisible by 2, and word accesses require an address divisible by 4.
+These requirements apply to both reads and writes, including reads whose destination is regF.
+
+Software must not issue misaligned memory accesses. The behavior of a
+misaligned MEM instruction is undefined by the base architecture.
 
 #table(
   columns: 2,

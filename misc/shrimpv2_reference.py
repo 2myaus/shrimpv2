@@ -8,7 +8,7 @@ The status mapping matches the revised low-word test suite;
 file paths and command-line handling are portable.
 
 Scope: a functional, instruction-level validation harness for this suite, with
-read-only code at 0x1000 and ordinary data restricted to initialized bytes 0..999.
+read-only code at 0x1000 and ordinary data restricted to initialized bytes 8..999.
 It is not a cycle-accurate model or a general platform/memory-controller emulator.
 JALR FUNC is unsigned per Instruction Details; unsupported ESCP is a no-op.
 All architectures use the base execution core; nonzero RA only tests the suite's
@@ -23,19 +23,29 @@ cannot be read as RAM status. GPIO output byte 0 is result (0 pass, 1 fail,
 255 reset-SP failure); byte 2 is state (0 initialized, 1 running, 2 stopped).
 Bytes 1 and 3 stay zero. The model starts gpio at zero; the suite clears all bits
 at initialization as well. State 2 stops execution and sets result to byte 0.
+At state 2, r[2] (a0) holds the failed case ID, zero for success, or 0xFFFFFFFF
+for reset-SP failure before case initialization. The ID is loaded from RAM
+0x44 after preserving the actual and expected values at 0x48 and 0x4C.
 status_history records [0, 1, 0, 2]: clearing running briefly yields state 0,
 then one set write publishes stopped and result together. gpio_writes contains
 (address, write_mask, resulting_output) tuples. Full-word GPIO writes are a
 suite/device requirement, not an ISA-wide restriction. RAM data is at 8..999;
 reset snapshots remain at 192..255.
-The assembler accepts the crust subset emitted by the suite, including aliases
-and BEZI/BNEZI labels; use the supplied uncrust assembler for its full syntax.
-The default run checks three reset IDs and 33 deliberately faulty ISA variants.
+Place the updated uncrust.py alongside this runner. It supplies the assembler
+and expanded source listing, including LI32/LA and single-instruction aliases.
+Every MEM address must be naturally aligned to its declared transfer width,
+including reads to f. Misalignment assertions diagnose invalid test programs;
+they do not specify an architectural trap for undefined misaligned accesses.
+mem_lanes counts (FUNC, address modulo 4); read_f_addresses counts (FUNC, address).
+The default run checks three reset IDs and 34 deliberately faulty ISA variants.
+Rounding an address down to its transfer width is equivalent for aligned input
+and is checked separately as an allowed implementation, not a fault.
 A separate suppressed-read mutant demonstrates why read-to-f needs bus checks.
 """
 from pathlib import Path
 from collections import Counter
-import argparse, re, struct, sys
+import argparse, struct, sys
+from uncrust import assemble_with_listing
 REGS=['sp','ra','a0','a1','a2','a3','a4','s0','s1','s2','s3','s4','s5','t0','t1','f']; RID={x:i for i,x in enumerate(REGS)}
 OP=['AND','OR','XOR','ADD','ADDI','SUB','BGE','BEZI','SRA','SRAI','MEM','ADDSI','JALR','LI','BNEZI','ESCP']
 M=0xffffffff
@@ -45,48 +55,22 @@ def signed(n,bits=32):
     return n-(1<<bits) if n>>(bits-1) else n
 
 def assemble(path):
-    labels={}; items=[]; pc=0x1000
-    for lineno,line in enumerate(path.read_text().splitlines(),1):
-        line=re.split('[#;]',line)[0].strip()
-        if not line: continue
-        if ':' in line:
-            name,line=line.split(':',1); name=name.strip()
-            assert re.fullmatch('[A-Za-z_][A-Za-z_0-9]*',name), (lineno,name)
-            assert name not in labels
-            labels[name]=pc; line=line.strip()
-            if not line: continue
-        bits=re.split('[,\\s]+',line); items.append((pc,lineno,bits[0].upper(),[s.lower() if s.lower() in RID else s for s in bits[1:]])); pc+=2
-    binary=bytearray(); source={}
-    for pc,line,op,args in items:
-        n=OP.index(op); source[pc]=(line,op,args)
-        if n in [0,1,2,3,5,6,8]:
-            assert len(args)==3; a,b,c=[RID[x] for x in args]; word=(n<<12)|(a<<8)|(b<<4)|c
-        elif n in [4,7,9,11,13,14]:
-            assert len(args)==2; imm,c=args; c=RID[c]
-            if imm in labels:
-                assert n in (7,14); imm=(labels[imm]-pc-2)//2
-            else: imm=int(imm,0)
-            assert (0<=imm<=255) if n==11 else (-128<=imm<=127),(line,op,imm)
-            word=(n<<12)|((imm&255)<<4)|c
-        else:
-            assert len(args)==3; f=int(args[0],0); assert 0<=f<16
-            b=RID[args[1]] if args[1] in RID else int(args[1],0); c=RID[args[2]] if args[2] in RID else int(args[2],0)
-            assert 0<=b<16 and 0<=c<16
-            if n!=15: assert args[1] in RID and args[2] in RID
-            word=(n<<12)|(f<<8)|(b<<4)|c
-        binary+=word.to_bytes(2,'little')
-    return bytes(binary),source,labels
+    """Assemble readable crust and retain its expanded instruction source map."""
+    return assemble_with_listing(Path(path).read_text())
 
 class Machine:
     def __init__(self,binary,source,arch=0,mutation=None,ramfill=0xcc):
         self.code=binary; self.source=source; self.mem=bytearray([ramfill]*1000); self.r=[0]*16; self.r[1]=arch; self.r[15]=M
         self.pc=0x1000; self.steps=0; self.result=None; self.ops=Counter(); self.funcs=Counter(); self.read_f=Counter(); self.mutation=mutation
+        self.mem_lanes=Counter(); self.read_f_addresses=Counter()
         self.initialized=bytearray(1000); self.gpio=0; self.status_history=[]; self.gpio_writes=[]; self.highest_data=-1; self.min_data=1000; self.visited=set(); self.write_events=0
     def load(self,addr,width):
+        assert width in (1,2,4) and addr%width==0,('misaligned model read',hex(self.pc),hex(addr),width,self.case())
         assert 8<=addr and addr+width<=1000,('read bounds / GPIO registers are not RAM status',hex(self.pc),hex(addr),width,self.case())
         assert all(self.initialized[addr:addr+width]),('uninitialized read',hex(self.pc),addr,width,self.case())
         return int.from_bytes(self.mem[addr:addr+width],'little')
     def store(self,addr,width,value):
+        assert width in (1,2,4) and addr%width==0,('misaligned model write',hex(self.pc),hex(addr),width,self.case())
         if 0<=addr<8:
             assert addr in (0,4) and width==4,('GPIO word access',addr,width)
             value &= M
@@ -148,8 +132,12 @@ class Machine:
             elif op==10:
                 self.funcs[('MEM',a)]+=1
                 width=[1,2,4,4][a&3]
+                assert B%width==0,('misaligned MEM in test program',hex(pc),hex(B),width,self.case())
+                self.mem_lanes[(a,B&3)]+=1
                 if m=='mem_width3_half' and a&3==3: width=2
-                address=B if m!='mem_align_down' else B&~(width-1)
+                address=B
+                if m=='mem_align_down': address &= ~(width-1)
+                if (m=='mem_read_word_lane0' and not a&8) or (m=='mem_write_word_lane0' and a&8): address &= ~3
                 if a&8:
                     if m=='mem_write_signbit_noop' and a&4: pass
                     else:
@@ -160,7 +148,9 @@ class Machine:
                     if m=='mem_discard_no_read' and c==15: pass
                     else:
                         out=self.load(address,width)
-                        if c==15: self.read_f[a]+=1
+                        if c==15:
+                            self.read_f[a]+=1
+                            self.read_f_addresses[(a,address)]+=1
                         if m=='mem_big_endian': out=int.from_bytes(out.to_bytes(width,'little'),'big')
                         if a&4 and width<4 and m!='mem_no_sign_extend': out=signed(out,width*8)
             elif op==11: out=(C<<8)+((w>>4)&255 if m!='addsi_signed' else imm)
@@ -183,6 +173,31 @@ class Machine:
             self.pc=(nxt&M) if m=='pc_odd_not_masked' else ((nxt&M)&~1)
         return self.result
 
+def check_completion(machine):
+    """Check a0 after the suite publishes stopped GPIO status."""
+    assert machine.result in (0,1,255) and (machine.gpio>>16)&255==2
+    expected=0 if machine.result==0 else M if machine.result==255 else machine.case()
+    assert machine.r[RID['a0']]==expected,('completion a0',machine.r[RID['a0']],expected)
+
+def check_failure_reporting(binary,source,labels):
+    """Exercise the epilogue independently of faults in instructions it uses."""
+    for case_id in (1,2251,2476):
+        machine=Machine(binary,source)
+        machine.pc=labels['failure']; machine.gpio=1<<16
+        machine.status_history=[0,1]
+        machine.store(68,4,case_id)
+        machine.r[RID['a0']]=0x89abcdef; machine.r[RID['a1']]=0x76543210
+        assert machine.run()==1
+        check_completion(machine)
+        assert machine.load(72,4)==0x89abcdef and machine.load(76,4)==0x76543210
+        assert machine.load(64,4)==2 and machine.gpio==0x00020001
+        assert machine.status_history==[0,1,0,2]
+    machine=Machine(binary,source); machine.r[RID['sp']]=1
+    assert machine.run()==255
+    check_completion(machine)
+    assert machine.status_history==[0,1,0,2] and machine.gpio==0x000200ff
+    print('PASS: failure IDs in a0, preserved RAM diagnostics, and reset-SP sentinel.')
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('source', nargs='?', type=Path, default=Path(__file__).with_name('shrimpv2_full.crust'), help='crust suite (default: sibling shrimpv2_full.crust)')
@@ -197,6 +212,7 @@ def main(argv=None):
     for arch in [0,0x12345678,0xffffffff]:
         machine=Machine(binary,src,arch=arch,ramfill=0xcc if not arch else 0x53)
         result=machine.run()
+        check_completion(machine)
         print('RUN',hex(arch),'result',result,'steps',machine.steps,'case',machine.case(),'report',list(struct.unpack('<8I',machine.mem[64:96])),'data max',machine.highest_data)
         if result!=0:
             case=machine.case(); print('FAIL CASE',case)
@@ -210,20 +226,33 @@ def main(argv=None):
             for op,ran in [('MEM',16),('JALR',16),('ESCP',16)]:
                 assert {f for (o,f) in machine.funcs if o==op}==set(range(ran))
             assert machine.read_f==Counter({func:2 for func in range(8)})
+            assert machine.read_f_addresses==Counter({(func,256+[1,2,0,0][func&3]):2 for func in range(8)})
+            for func in range(16):
+                width=[1,2,4,4][func&3]
+                assert {lane for f,lane in machine.mem_lanes if f==func}==set(range(0,4,width)),('MEM lane coverage',func)
+    check_failure_reporting(binary,src,labels)
     if args.baseline_only:
-        print('PASS: baseline runs and instruction/FUNC/read-to-f coverage.')
+        print('PASS: baseline runs and instruction/FUNC/aligned-lane/read-to-f coverage.')
         return 0
-    mutations=['and_or','or_xor','xor_or','add_sub','addi_unsigned','sub_reverse','bge_unsigned','bge_scaled','bge_no_plus2','bge_bad_link','bge_always_link','bezi_no_plus2','bezi_no_link','bezi_always_link','sra_mask_count','sra_logical','srai_mask_count','srai_logical','mem_width3_half','mem_align_down','mem_write_signbit_noop','mem_big_endian','mem_no_sign_extend','addsi_signed','jalr_signed_func','jalr_alias_new_base','jalr_bad_link','li_unsigned','bnezi_link','bnezi_no_plus2','escp_clobber','f_writable','pc_odd_not_masked']
+    mutations=['and_or','or_xor','xor_or','add_sub','addi_unsigned','sub_reverse','bge_unsigned','bge_scaled','bge_no_plus2','bge_bad_link','bge_always_link','bezi_no_plus2','bezi_no_link','bezi_always_link','sra_mask_count','sra_logical','srai_mask_count','srai_logical','mem_width3_half','mem_read_word_lane0','mem_write_word_lane0','mem_write_signbit_noop','mem_big_endian','mem_no_sign_extend','addsi_signed','jalr_signed_func','jalr_alias_new_base','jalr_bad_link','li_unsigned','bnezi_link','bnezi_no_plus2','escp_clobber','f_writable','pc_odd_not_masked']
     for mutation in mutations:
         machine=Machine(binary,src,mutation=mutation)
         try:
             result=machine.run(); detected=result!=0; why=f'exit={result}'
         except (AssertionError,OverflowError) as exc:
             detected=True; why=str(exc)
+        else:
+            check_completion(machine)
         print('MUTANT',mutation,'detected' if detected else 'SURVIVED','case',machine.case(),why)
         assert detected,mutation
+    # Alignment rounding has no effect on any legal access.
+    m=Machine(binary,src,mutation='mem_align_down'); assert m.run()==0
+    check_completion(m)
+    assert m.status_history==[0,1,0,2] and m.gpio==0x00020000
+    print('PASS: transfer-width address rounding is equivalent for aligned accesses.')
     # RAM cannot reveal a suppressed read-to-f; a transaction monitor can.
     m=Machine(binary,src,mutation='mem_discard_no_read'); assert m.run()==0; assert not m.read_f
+    check_completion(m)
     print('PASS: all runs, coverage, and observable mutations; bus monitor required for suppressed read-to-f.')
 
     return 0

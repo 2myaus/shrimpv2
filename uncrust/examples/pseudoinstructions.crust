@@ -1,0 +1,20 @@
+# Assemble at 0x1000; exercise aliases, then park at done.
+    LI32 0x03E8, sp
+    LI32 0x12345678, a0
+    ADDI -4, sp
+    SW sp, a0
+    LW sp, a1
+    ADDI 4, sp
+    MOV a1, a2
+    NOT a2, a3
+    INC t0
+    DEC t0
+    CLR s0
+    LA leaf, t1
+    CALL t1
+    BRA done
+leaf:
+    NOP
+    RET
+done:
+    BRA -1
