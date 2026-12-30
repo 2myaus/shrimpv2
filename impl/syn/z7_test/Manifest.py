@@ -1,0 +1,21 @@
+action = "synthesis"
+
+syn_device = "xc7z020"
+syn_grade = "-1"
+syn_package = "clg400"
+syn_top = "test_top"
+syn_project = "zedboard_top"
+syn_tool = "vivado"
+vhdl_standard = "2008"
+
+files = [
+    "test_top.vhdl",
+    "arty_z7.xdc",
+]
+
+modules = {
+    "local": [
+        # "../../src",
+        # "../../external_deps"
+    ]
+}
