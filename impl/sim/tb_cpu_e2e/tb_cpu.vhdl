@@ -13,13 +13,13 @@ use external_deps.wishbone_pkg.t_wishbone_interface_mode;
 
 use work.types.all;
 
-entity cpu_tb is
+entity tb_cpu is
   generic(
-    file_name : string := "tb_code.bin"
+    file_name : string := "tb_code.mem"
   );
 end entity;
 
-architecture cpu_tb_a of cpu_tb is
+architecture tb_cpu_a of tb_cpu is
   signal clock: std_logic := '0';
   -- signal reset: std_logic := '0';
   signal wb_instr_i : t_wishbone_slave_in;
@@ -28,10 +28,18 @@ architecture cpu_tb_a of cpu_tb is
   signal wb_mem_i : t_wishbone_slave_in;
   signal wb_mem_o : t_wishbone_slave_out;
 
-  signal last_gpio_out : word := x"00000000";
+  signal last_gpio_out : word := (others => '0');
   signal gpio_out : word;
   signal cycle_count : natural := 0;
+
+  signal status_watch_byte : byte;
+  signal last_status_watch_byte : byte;
+  signal return_watch_byte : byte;
 begin
+
+  status_watch_byte <= gpio_out(23 downto 16);
+  last_status_watch_byte <= last_gpio_out(23 downto 16);
+  return_watch_byte <= gpio_out(7 downto 0);
 
   memory: entity work.mem_tester
     generic map(
@@ -62,21 +70,25 @@ begin
 
   check_status: process(clock) is begin
     if rising_edge(clock) then
-      if last_gpio_out(15 downto 8) /= gpio_out(15 downto 8) then
-        if gpio_out(15 downto 8) = x"01" then
+      if last_status_watch_byte /= status_watch_byte then
+        if status_watch_byte = x"01" then
           report "GPIO indicates processing started";
-        elsif gpio_out(15 downto 8) = x"02" then
+        elsif status_watch_byte = x"02" then
           report "GPIO indicates processing ended; exit code " & to_hstring(gpio_out(7 downto 0));
 
-          assert gpio_out(7 downto 0) = x"00" report "Exited with nonzero";
+          assert return_watch_byte = x"00" report "Exited with nonzero";
 
           std.env.finish;
         end if;
       end if;
 
-      if cycle_count = 10 and gpio_out(15 downto 8) = x"00" then
-        assert gpio_out(15 downto 8) /= x"00" report "No process starting indication after 10 cycles";
+      if cycle_count = 256 and status_watch_byte /= x"01" then
+        assert status_watch_byte = x"01" report "No process starting indication after 64 cycles";
         std.env.finish;
+      end if;
+
+      if cycle_count mod 2048 = 0 then
+        report "run " & natural'image(cycle_count) & " cycles";
       end if;
 
       last_gpio_out <= gpio_out;

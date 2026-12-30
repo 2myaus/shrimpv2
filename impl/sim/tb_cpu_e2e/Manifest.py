@@ -2,10 +2,10 @@ target = "generic"
 action = "simulation"
 fetchto = "../../.hdlmake_deps"
 sim_tool = "ghdl"
-top_module = "tb_regfile"
+top_module = "tb_cpu"
 
 vhdl_standard = "2008"
-ghdl_opt = "--std=08"
+ghdl_opt = "--std=08 -frelaxed-rules"
 
 files = [
     "tb_cpu.vhdl",

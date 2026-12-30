@@ -57,20 +57,10 @@ architecture rtl of regfile is
     end if;
   end;
 
-  procedure reset is begin
-    regs <= (others => '0');
-  end procedure reset;
-
 begin
   reg_r_a_val <= addr_to_reg_val(reg_r_a, regs);
   reg_r_b_val <= addr_to_reg_val(reg_r_b, regs);
   reg_r_c_val <= addr_to_reg_val(reg_r_c, regs);
-
-  init_rst: process(rst) is begin
-    if rising_edge(rst) then
-      reset;
-    end if;
-  end process;
 
   cyc: process(clock) is
   begin

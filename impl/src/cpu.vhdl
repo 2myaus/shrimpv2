@@ -7,7 +7,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 use work.types.all;
-use work.alu_function.all;
+use work.alu_func.all;
 use work.instruction_cache_pkg.instruction_cache_state;
 
 entity cpu is
@@ -23,42 +23,42 @@ entity cpu is
 end entity cpu;
 
 architecture rtl of cpu is
-  signal reg_r_a : reg_addr;
-  signal reg_r_b : reg_addr;
-  signal reg_r_c : reg_addr;
-  signal reg_w_a : reg_addr;
-  signal reg_w_en : std_logic;
-  signal reg_w_val : word;
+  signal reg_r_a : reg_addr := (others => '0');
+  signal reg_r_b : reg_addr := (others => '0');
+  signal reg_r_c : reg_addr := (others => '0');
+  signal reg_w_a : reg_addr := (others => '0');
+  signal reg_w_en : std_logic := '0';
+  signal reg_w_val : word := (others => '0');
 
-  signal reg_r_a_out : word;
-  signal reg_r_b_out : word;
-  signal reg_r_c_out : word;
+  signal reg_r_a_out : word := (others => '0');
+  signal reg_r_b_out : word := (others => '0');
+  signal reg_r_c_out : word := (others => '0');
 
-  signal alu_func : alu_function;
-  signal alu_in_a : word;
-  signal alu_in_b : word;
+  signal alu_func : alu_function := alu_add;
+  signal alu_in_a : word := (others => '0');
+  signal alu_in_b : word := (others => '0');
 
-  signal alu_out : word;
+  signal alu_out : word := (others => '0');
 
-  signal instruction : cpu_instruction; -- TODO assign by reading memory
+  signal instruction : cpu_instruction := (others => '0');
   signal opcd : cpu_opcode;
   signal instruction_std : cpu_instruction_std;
   signal instruction_imm : cpu_instruction_imm;
   signal instruction_misc : cpu_instruction_misc;
 
   signal program_counter : word := x"00001000";
-  signal instruction_read_state : instruction_cache_state;
-  signal reg_w_en_out : std_logic;
+  signal instruction_read_state : instruction_cache_state := stall;
+  signal reg_w_en_out : std_logic := '0';
 
   signal pc_alu_w_en : std_logic := '0'; -- whether to write alu out to pc on clock edge
-  signal program_counter_next : word;
+  signal program_counter_next : word := (others => '0');
 
   signal wb_cyc : std_logic := '0';
   signal wb_stb : std_logic := '0';
-  signal wb_ack_i : std_logic;
-  signal mem_data_i : word;
+  signal wb_ack_i : std_logic := '0';
+  signal mem_data_i : word := (others => '0');
 
-  signal instruction_complete : boolean;
+  signal instruction_complete : boolean := false;
 begin
   instruction_std.opcode <= instruction(15 downto 12);
   instruction_std.reg_operand_a <= instruction(11 downto 8);

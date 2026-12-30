@@ -1,9 +1,13 @@
 # shrimpv2 base-ISA conformance; load assembled bytes at 0x00001000.
 # No directives/macros/preloaded RAM. All ordinary data writes stay in bytes 0..999.
-# Status word at 0x00000000 (little-endian): byte 0 = result, bytes 1/3 = 0;
-# byte 2 = state: 0 initialized, 1 running, 2 stopped. Completion requires state 2.
+# GPIO bytes 0..7: write-one-to-clear word at 0; write-one-to-set word at 4.
+# All accesses to GPIO are full-word writes. RAM data uses bytes 8..999.
+# GPIO output byte 0 = result, bytes 1/3 = 0; byte 2 = state:
+# 0 initialized, 1 running, 2 stopped. Completion requires state 2.
 # Result is valid when stopped: 0 PASS, 1 FAIL, 255 reset-SP failure.
-# Status uses 32-bit writes: 0x00000000 -> 0x00010000 -> 0x00020000 | result.
+# Clear all bits at initialization; set running; clear running; set stopped|result.
+# GPIO state is 0 -> 1 -> 0 -> 2; the intermediate 0 is a clear/set transition.
+# Observe GPIO output bits 23..16; clear/set registers themselves are not readable status.
 # Report (little-endian words): 64 = status (0 running, 1 pass, 2 fail);
 # 68 = case ID; 72 = actual; 76 = expected;
 # 80 = ESCP (0 skipped for nonzero reset RA, 1 all 4096 encodings checked);
@@ -23,14 +27,19 @@
 # Check reset SP before using it as the snapshot pointer.
     BEZI reset_sp_ok, sp
     LI 0, t1
-    LI 0, a2
+    LI -1, a2
+    MEM 10, t1, a2
+    LI 4, t1
+    LI 1, a2
+    ADDSI 0, a2
+    ADDSI 0, a2
     MEM 10, t1, a2
     LI 0, t1
     LI 1, a2
     ADDSI 0, a2
     ADDSI 0, a2
     MEM 10, t1, a2
-    LI 0, t1
+    LI 4, t1
     LI 2, a2
     ADDSI 0, a2
     ADDSI 255, a2
@@ -74,9 +83,9 @@ reset_sp_ok:
     MEM 10, sp, f
 # Initialize status, then mark running after preserving the reset registers.
     LI 0, t1
-    LI 0, a2
+    LI -1, a2
     MEM 10, t1, a2
-    LI 0, t1
+    LI 4, t1
     LI 1, a2
     ADDSI 0, a2
     ADDSI 0, a2
@@ -115,7 +124,7 @@ reset_sp_ok:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
 # Reset register file; reset RA is retained as the subarchitecture ID.
 
 # 0001: reset sp
@@ -4438,7 +4447,7 @@ ok_282:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI -37, a1
     XOR a0, a1, t0
     BEZI ok_283, t0
@@ -4455,7 +4464,7 @@ ok_283:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI -37, a1
     XOR a0, a1, t0
     BEZI ok_284, t0
@@ -18815,7 +18824,7 @@ ok_1288:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 46, a1
     XOR a0, a1, t0
     BEZI ok_1289, t0
@@ -18834,7 +18843,7 @@ ok_1289:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 42, a1
     XOR a0, a1, t0
     BEZI ok_1290, t0
@@ -18844,7 +18853,7 @@ ok_1290:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
 
 # 1041: ADD register decode s5
     LI 4, s3
@@ -18858,7 +18867,7 @@ ok_1290:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 46, a1
     XOR a0, a1, t0
     BEZI ok_1291, t0
@@ -18877,7 +18886,7 @@ ok_1291:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 42, a1
     XOR a0, a1, t0
     BEZI ok_1292, t0
@@ -18887,7 +18896,7 @@ ok_1292:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
 
 # 1043: ADD register decode t0
     LI 4, s3
@@ -29328,7 +29337,7 @@ bge_target_2141:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 203, a1
-    ADDSI 172, a1
+    ADDSI 182, a1
     XOR a0, a1, t0
     BEZI ok_2142, t0
     JALR 0, s5, f
@@ -29361,7 +29370,7 @@ bge_target_2146:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 203, a1
-    ADDSI 222, a1
+    ADDSI 232, a1
     XOR a0, a1, t0
     BEZI ok_2147, t0
     JALR 0, s5, f
@@ -29394,7 +29403,7 @@ bge_target_2151:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 204, a1
-    ADDSI 18, a1
+    ADDSI 28, a1
     XOR a0, a1, t0
     BEZI ok_2152, t0
     JALR 0, s5, f
@@ -29429,7 +29438,7 @@ bge_target_2156:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 204, a1
-    ADDSI 70, a1
+    ADDSI 80, a1
     XOR a0, a1, t0
     BEZI ok_2157, t0
     JALR 0, s5, f
@@ -29461,7 +29470,7 @@ bge_target_2161:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 204, a1
-    ADDSI 126, a1
+    ADDSI 136, a1
     XOR a0, a1, t0
     BEZI ok_2162, t0
     JALR 0, s5, f
@@ -29494,7 +29503,7 @@ bge_target_2166:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 204, a1
-    ADDSI 176, a1
+    ADDSI 186, a1
     XOR a0, a1, t0
     BEZI ok_2167, t0
     JALR 0, s5, f
@@ -29527,7 +29536,7 @@ bge_target_2171:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 204, a1
-    ADDSI 228, a1
+    ADDSI 238, a1
     XOR a0, a1, t0
     BEZI ok_2172, t0
     JALR 0, s5, f
@@ -29562,7 +29571,7 @@ bge_target_2176:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 205, a1
-    ADDSI 24, a1
+    ADDSI 34, a1
     XOR a0, a1, t0
     BEZI ok_2177, t0
     JALR 0, s5, f
@@ -29818,7 +29827,7 @@ bge_target_2221:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 206, a1
-    ADDSI 176, a1
+    ADDSI 186, a1
     XOR a0, a1, t0
     BEZI ok_2222, t0
     JALR 0, s5, f
@@ -29851,7 +29860,7 @@ bge_target_2226:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 206, a1
-    ADDSI 226, a1
+    ADDSI 236, a1
     XOR a0, a1, t0
     BEZI ok_2227, t0
     JALR 0, s5, f
@@ -29884,7 +29893,7 @@ bge_target_2231:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 207, a1
-    ADDSI 22, a1
+    ADDSI 32, a1
     XOR a0, a1, t0
     BEZI ok_2232, t0
     JALR 0, s5, f
@@ -29919,7 +29928,7 @@ bge_target_2236:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 207, a1
-    ADDSI 74, a1
+    ADDSI 84, a1
     XOR a0, a1, t0
     BEZI ok_2237, t0
     JALR 0, s5, f
@@ -29951,7 +29960,7 @@ bge_target_2241:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 207, a1
-    ADDSI 130, a1
+    ADDSI 140, a1
     XOR a0, a1, t0
     BEZI ok_2242, t0
     JALR 0, s5, f
@@ -29984,7 +29993,7 @@ bge_target_2246:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 207, a1
-    ADDSI 180, a1
+    ADDSI 190, a1
     XOR a0, a1, t0
     BEZI ok_2247, t0
     JALR 0, s5, f
@@ -30017,7 +30026,7 @@ bge_target_2251:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 207, a1
-    ADDSI 232, a1
+    ADDSI 242, a1
     XOR a0, a1, t0
     BEZI ok_2252, t0
     JALR 0, s5, f
@@ -30052,7 +30061,7 @@ bge_target_2256:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 208, a1
-    ADDSI 28, a1
+    ADDSI 38, a1
     XOR a0, a1, t0
     BEZI ok_2257, t0
     JALR 0, s5, f
@@ -30196,7 +30205,7 @@ bge_target_2281:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 209, a1
-    ADDSI 4, a1
+    ADDSI 14, a1
     XOR a0, a1, t0
     BEZI ok_2282, t0
     JALR 0, s5, f
@@ -30229,7 +30238,7 @@ bge_target_2286:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 209, a1
-    ADDSI 54, a1
+    ADDSI 64, a1
     XOR a0, a1, t0
     BEZI ok_2287, t0
     JALR 0, s5, f
@@ -30262,7 +30271,7 @@ bge_target_2291:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 209, a1
-    ADDSI 106, a1
+    ADDSI 116, a1
     XOR a0, a1, t0
     BEZI ok_2292, t0
     JALR 0, s5, f
@@ -30297,7 +30306,7 @@ bge_target_2296:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 209, a1
-    ADDSI 158, a1
+    ADDSI 168, a1
     XOR a0, a1, t0
     BEZI ok_2297, t0
     JALR 0, s5, f
@@ -30495,7 +30504,7 @@ bge_target_2321:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 210, a1
-    ADDSI 242, a1
+    ADDSI 252, a1
     XOR a0, a1, t0
     BEZI ok_2322, t0
     JALR 0, s5, f
@@ -30540,7 +30549,7 @@ bge_target_2326:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 211, a1
-    ADDSI 60, a1
+    ADDSI 70, a1
     XOR a0, a1, t0
     BEZI ok_2327, t0
     JALR 0, s5, f
@@ -30585,7 +30594,7 @@ bge_target_2331:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 211, a1
-    ADDSI 136, a1
+    ADDSI 146, a1
     XOR a0, a1, t0
     BEZI ok_2332, t0
     JALR 0, s5, f
@@ -30632,7 +30641,7 @@ bge_target_2336:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 211, a1
-    ADDSI 212, a1
+    ADDSI 222, a1
     XOR a0, a1, t0
     BEZI ok_2337, t0
     JALR 0, s5, f
@@ -30676,7 +30685,7 @@ bge_target_2341:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 212, a1
-    ADDSI 36, a1
+    ADDSI 46, a1
     XOR a0, a1, t0
     BEZI ok_2342, t0
     JALR 0, s5, f
@@ -30721,7 +30730,7 @@ bge_target_2346:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 212, a1
-    ADDSI 110, a1
+    ADDSI 120, a1
     XOR a0, a1, t0
     BEZI ok_2347, t0
     JALR 0, s5, f
@@ -30766,7 +30775,7 @@ bge_target_2351:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 212, a1
-    ADDSI 186, a1
+    ADDSI 196, a1
     XOR a0, a1, t0
     BEZI ok_2352, t0
     JALR 0, s5, f
@@ -30813,7 +30822,7 @@ bge_target_2356:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 213, a1
-    ADDSI 6, a1
+    ADDSI 16, a1
     XOR a0, a1, t0
     BEZI ok_2357, t0
     JALR 0, s5, f
@@ -30857,7 +30866,7 @@ bge_target_2361:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 213, a1
-    ADDSI 86, a1
+    ADDSI 96, a1
     XOR a0, a1, t0
     BEZI ok_2362, t0
     JALR 0, s5, f
@@ -30902,7 +30911,7 @@ bge_target_2366:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 213, a1
-    ADDSI 160, a1
+    ADDSI 170, a1
     XOR a0, a1, t0
     BEZI ok_2367, t0
     JALR 0, s5, f
@@ -30947,7 +30956,7 @@ bge_target_2371:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 213, a1
-    ADDSI 236, a1
+    ADDSI 246, a1
     XOR a0, a1, t0
     BEZI ok_2372, t0
     JALR 0, s5, f
@@ -30994,7 +31003,7 @@ bge_target_2376:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 214, a1
-    ADDSI 56, a1
+    ADDSI 66, a1
     XOR a0, a1, t0
     BEZI ok_2377, t0
     JALR 0, s5, f
@@ -31171,7 +31180,7 @@ bge_target_2401:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 215, a1
-    ADDSI 98, a1
+    ADDSI 108, a1
     XOR a0, a1, t0
     BEZI ok_2402, t0
     JALR 0, s5, f
@@ -31210,7 +31219,7 @@ bge_target_2406:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 215, a1
-    ADDSI 160, a1
+    ADDSI 170, a1
     XOR a0, a1, t0
     BEZI ok_2407, t0
     JALR 0, s5, f
@@ -31249,7 +31258,7 @@ bge_target_2411:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 215, a1
-    ADDSI 224, a1
+    ADDSI 234, a1
     XOR a0, a1, t0
     BEZI ok_2412, t0
     JALR 0, s5, f
@@ -31290,7 +31299,7 @@ bge_target_2416:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 216, a1
-    ADDSI 32, a1
+    ADDSI 42, a1
     XOR a0, a1, t0
     BEZI ok_2417, t0
     JALR 0, s5, f
@@ -31324,7 +31333,7 @@ bge_alias_2420:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 216, a1
-    ADDSI 92, a1
+    ADDSI 102, a1
     XOR a0, a1, t0
     BEZI ok_2421, t0
     JALR 0, s5, f
@@ -31358,7 +31367,7 @@ bge_alias_2424:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 216, a1
-    ADDSI 144, a1
+    ADDSI 154, a1
     XOR a0, a1, t0
     BEZI ok_2425, t0
     JALR 0, s5, f
@@ -31391,7 +31400,7 @@ bge_all_alias_2428:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 216, a1
-    ADDSI 194, a1
+    ADDSI 204, a1
     XOR a0, a1, t0
     BEZI ok_2429, t0
     JALR 0, s5, f
@@ -31410,7 +31419,7 @@ bge_same_source_2430:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 216, a1
-    ADDSI 224, a1
+    ADDSI 234, a1
     XOR a0, a1, t0
     BEZI ok_2431, t0
     JALR 0, s5, f
@@ -31434,7 +31443,7 @@ bge_self_2433:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 217, a1
-    ADDSI 8, a1
+    ADDSI 18, a1
     XOR a0, a1, t0
     BEZI ok_2434, t0
     JALR 0, s5, f
@@ -31452,7 +31461,7 @@ bge_self_2435:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 217, a1
-    ADDSI 36, a1
+    ADDSI 46, a1
     XOR a0, a1, t0
     BEZI ok_2436, t0
     JALR 0, s5, f
@@ -31465,22 +31474,22 @@ ok_2436:
     LI 0, s0
     ADDSI 0, s0
     ADDSI 217, s0
-    ADDSI 106, s0
+    ADDSI 116, s0
     LI 0, a2
     ADDSI 0, a2
     ADDSI 217, a2
-    ADDSI 98, a2
+    ADDSI 108, a2
     LI 0, s1
     ADDSI 0, s1
     ADDSI 217, s1
-    ADDSI 104, s1
+    ADDSI 114, s1
     SUB a2, s1, a2
     LI 0, a3
     LI -1, a4
     LI 0, t1
     ADDSI 0, t1
     ADDSI 217, t1
-    ADDSI 102, t1
+    ADDSI 112, t1
     JALR 0, t1, f
 bge_back_2437:
     JALR 0, s0, f
@@ -31493,7 +31502,7 @@ bge_resume_2439:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 217, a1
-    ADDSI 104, a1
+    ADDSI 114, a1
     XOR a0, a1, t0
     BEZI ok_2440, t0
     JALR 0, s5, f
@@ -31506,22 +31515,22 @@ ok_2440:
     LI 0, s0
     ADDSI 0, s0
     ADDSI 217, s0
-    ADDSI 176, s0
+    ADDSI 186, s0
     LI 0, a2
     ADDSI 0, a2
     ADDSI 217, a2
-    ADDSI 169, a2
+    ADDSI 179, a2
     LI 0, s1
     ADDSI 0, s1
     ADDSI 217, s1
-    ADDSI 174, s1
+    ADDSI 184, s1
     SUB a2, s1, a2
     LI 0, a3
     LI -1, a4
     LI 0, t1
     ADDSI 0, t1
     ADDSI 217, t1
-    ADDSI 172, t1
+    ADDSI 182, t1
     JALR 0, t1, f
 bge_back_2441:
     JALR 0, s0, f
@@ -31534,7 +31543,7 @@ bge_resume_2443:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 217, a1
-    ADDSI 174, a1
+    ADDSI 184, a1
     XOR a0, a1, t0
     BEZI ok_2444, t0
     JALR 0, s5, f
@@ -35674,7 +35683,7 @@ bezi_2703:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 243, a1
-    ADDSI 244, a1
+    ADDSI 254, a1
     XOR a0, a1, t0
     BEZI ok_2704, t0
     JALR 0, s5, f
@@ -35692,7 +35701,7 @@ bezi_2705:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 244, a1
-    ADDSI 14, a1
+    ADDSI 24, a1
     XOR a0, a1, t0
     BEZI ok_2706, t0
     JALR 0, s5, f
@@ -35711,7 +35720,7 @@ bezi_2707:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 244, a1
-    ADDSI 42, a1
+    ADDSI 52, a1
     XOR a0, a1, t0
     BEZI ok_2708, t0
     JALR 0, s5, f
@@ -35791,7 +35800,7 @@ bezi_2709:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 244, a1
-    ADDSI 72, a1
+    ADDSI 82, a1
     XOR a0, a1, t0
     BEZI ok_2710, t0
     JALR 0, s5, f
@@ -35935,7 +35944,7 @@ bezi_2711:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 244, a1
-    ADDSI 224, a1
+    ADDSI 234, a1
     XOR a0, a1, t0
     BEZI ok_2712, t0
     JALR 0, s5, f
@@ -35951,8 +35960,8 @@ bezi_self_2713:
     OR a2, a2, a0
     LI 0, a1
     ADDSI 0, a1
-    ADDSI 245, a1
-    ADDSI 248, a1
+    ADDSI 246, a1
+    ADDSI 2, a1
     XOR a0, a1, t0
     BEZI ok_2714, t0
     JALR 0, s5, f
@@ -35966,11 +35975,11 @@ ok_2714:
     LI 0, s0
     ADDSI 0, s0
     ADDSI 246, s0
-    ADDSI 40, s0
+    ADDSI 50, s0
     LI 0, t1
     ADDSI 0, t1
     ADDSI 246, t1
-    ADDSI 36, t1
+    ADDSI 46, t1
     JALR 0, t1, f
 bezi_back_2715:
     JALR 0, s0, f
@@ -35982,7 +35991,7 @@ bezi_resume_2717:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 246, a1
-    ADDSI 38, a1
+    ADDSI 48, a1
     XOR a0, a1, t0
     BEZI ok_2718, t0
     JALR 0, s5, f
@@ -35996,11 +36005,11 @@ ok_2718:
     LI 0, s0
     ADDSI 0, s0
     ADDSI 247, s0
-    ADDSI 84, s0
+    ADDSI 94, s0
     LI 0, t1
     ADDSI 0, t1
     ADDSI 247, t1
-    ADDSI 80, t1
+    ADDSI 90, t1
     JALR 0, t1, f
 bezi_back_2719:
     JALR 0, s0, f
@@ -36138,7 +36147,7 @@ bezi_resume_2721:
     LI 0, a1
     ADDSI 0, a1
     ADDSI 247, a1
-    ADDSI 82, a1
+    ADDSI 92, a1
     XOR a0, a1, t0
     BEZI ok_2722, t0
     JALR 0, s5, f
@@ -40753,7 +40762,7 @@ ok_3005:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 20, a3
-    ADDSI 212, a3
+    ADDSI 222, a3
 jalr_3007:
     JALR 0, a3, a2
     JALR 0, s5, f
@@ -40762,7 +40771,7 @@ jalr_target_3006:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 20, a1
-    ADDSI 210, a1
+    ADDSI 220, a1
     XOR a0, a1, t0
     BEZI ok_3008, t0
     JALR 0, s5, f
@@ -40774,8 +40783,8 @@ ok_3008:
     MEM 10, s4, s3
     LI 0, a3
     ADDSI 1, a3
-    ADDSI 20, a3
-    ADDSI 247, a3
+    ADDSI 21, a3
+    ADDSI 1, a3
 jalr_3010:
     JALR 0, a3, a2
     JALR 0, s5, f
@@ -40784,7 +40793,7 @@ jalr_target_3009:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 20, a1
-    ADDSI 244, a1
+    ADDSI 254, a1
     XOR a0, a1, t0
     BEZI ok_3011, t0
     JALR 0, s5, f
@@ -40797,7 +40806,7 @@ ok_3011:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 21, a2
-    ADDSI 24, a2
+    ADDSI 34, a2
 jalr_3013:
     JALR 0, a2, a2
     JALR 0, s5, f
@@ -40806,7 +40815,7 @@ jalr_target_3012:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 21, a1
-    ADDSI 22, a1
+    ADDSI 32, a1
     XOR a0, a1, t0
     BEZI ok_3014, t0
     JALR 0, s5, f
@@ -40819,7 +40828,7 @@ ok_3014:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 21, a2
-    ADDSI 59, a2
+    ADDSI 69, a2
 jalr_3016:
     JALR 0, a2, a2
     JALR 0, s5, f
@@ -40828,7 +40837,7 @@ jalr_target_3015:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 21, a1
-    ADDSI 56, a1
+    ADDSI 66, a1
     XOR a0, a1, t0
     BEZI ok_3017, t0
     JALR 0, s5, f
@@ -40841,7 +40850,7 @@ ok_3017:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 21, a3
-    ADDSI 90, a3
+    ADDSI 100, a3
 jalr_3019:
     JALR 1, a3, a2
     JALR 0, s5, f
@@ -40850,7 +40859,7 @@ jalr_target_3018:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 21, a1
-    ADDSI 90, a1
+    ADDSI 100, a1
     XOR a0, a1, t0
     BEZI ok_3020, t0
     JALR 0, s5, f
@@ -40863,7 +40872,7 @@ ok_3020:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 21, a3
-    ADDSI 125, a3
+    ADDSI 135, a3
 jalr_3022:
     JALR 1, a3, a2
     JALR 0, s5, f
@@ -40872,7 +40881,7 @@ jalr_target_3021:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 21, a1
-    ADDSI 124, a1
+    ADDSI 134, a1
     XOR a0, a1, t0
     BEZI ok_3023, t0
     JALR 0, s5, f
@@ -40885,7 +40894,7 @@ ok_3023:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 21, a2
-    ADDSI 158, a2
+    ADDSI 168, a2
 jalr_3025:
     JALR 1, a2, a2
     JALR 0, s5, f
@@ -40894,7 +40903,7 @@ jalr_target_3024:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 21, a1
-    ADDSI 158, a1
+    ADDSI 168, a1
     XOR a0, a1, t0
     BEZI ok_3026, t0
     JALR 0, s5, f
@@ -40907,7 +40916,7 @@ ok_3026:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 21, a2
-    ADDSI 193, a2
+    ADDSI 203, a2
 jalr_3028:
     JALR 1, a2, a2
     JALR 0, s5, f
@@ -40916,7 +40925,7 @@ jalr_target_3027:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 21, a1
-    ADDSI 192, a1
+    ADDSI 202, a1
     XOR a0, a1, t0
     BEZI ok_3029, t0
     JALR 0, s5, f
@@ -40929,7 +40938,7 @@ ok_3029:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 21, a3
-    ADDSI 224, a3
+    ADDSI 234, a3
 jalr_3031:
     JALR 2, a3, a2
     JALR 0, s5, f
@@ -40938,7 +40947,7 @@ jalr_target_3030:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 21, a1
-    ADDSI 226, a1
+    ADDSI 236, a1
     XOR a0, a1, t0
     BEZI ok_3032, t0
     JALR 0, s5, f
@@ -40951,7 +40960,7 @@ ok_3032:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 22, a3
-    ADDSI 3, a3
+    ADDSI 13, a3
 jalr_3034:
     JALR 2, a3, a2
     JALR 0, s5, f
@@ -40960,7 +40969,7 @@ jalr_target_3033:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 22, a1
-    ADDSI 4, a1
+    ADDSI 14, a1
     XOR a0, a1, t0
     BEZI ok_3035, t0
     JALR 0, s5, f
@@ -40973,7 +40982,7 @@ ok_3035:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 22, a2
-    ADDSI 36, a2
+    ADDSI 46, a2
 jalr_3037:
     JALR 2, a2, a2
     JALR 0, s5, f
@@ -40982,7 +40991,7 @@ jalr_target_3036:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 22, a1
-    ADDSI 38, a1
+    ADDSI 48, a1
     XOR a0, a1, t0
     BEZI ok_3038, t0
     JALR 0, s5, f
@@ -40995,7 +41004,7 @@ ok_3038:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 22, a2
-    ADDSI 71, a2
+    ADDSI 81, a2
 jalr_3040:
     JALR 2, a2, a2
     JALR 0, s5, f
@@ -41004,7 +41013,7 @@ jalr_target_3039:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 22, a1
-    ADDSI 72, a1
+    ADDSI 82, a1
     XOR a0, a1, t0
     BEZI ok_3041, t0
     JALR 0, s5, f
@@ -41017,7 +41026,7 @@ ok_3041:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 22, a3
-    ADDSI 102, a3
+    ADDSI 112, a3
 jalr_3043:
     JALR 3, a3, a2
     JALR 0, s5, f
@@ -41026,7 +41035,7 @@ jalr_target_3042:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 22, a1
-    ADDSI 106, a1
+    ADDSI 116, a1
     XOR a0, a1, t0
     BEZI ok_3044, t0
     JALR 0, s5, f
@@ -41039,7 +41048,7 @@ ok_3044:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 22, a3
-    ADDSI 137, a3
+    ADDSI 147, a3
 jalr_3046:
     JALR 3, a3, a2
     JALR 0, s5, f
@@ -41048,7 +41057,7 @@ jalr_target_3045:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 22, a1
-    ADDSI 140, a1
+    ADDSI 150, a1
     XOR a0, a1, t0
     BEZI ok_3047, t0
     JALR 0, s5, f
@@ -41061,7 +41070,7 @@ ok_3047:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 22, a2
-    ADDSI 170, a2
+    ADDSI 180, a2
 jalr_3049:
     JALR 3, a2, a2
     JALR 0, s5, f
@@ -41070,7 +41079,7 @@ jalr_target_3048:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 22, a1
-    ADDSI 174, a1
+    ADDSI 184, a1
     XOR a0, a1, t0
     BEZI ok_3050, t0
     JALR 0, s5, f
@@ -41083,7 +41092,7 @@ ok_3050:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 22, a2
-    ADDSI 205, a2
+    ADDSI 215, a2
 jalr_3052:
     JALR 3, a2, a2
     JALR 0, s5, f
@@ -41092,7 +41101,7 @@ jalr_target_3051:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 22, a1
-    ADDSI 208, a1
+    ADDSI 218, a1
     XOR a0, a1, t0
     BEZI ok_3053, t0
     JALR 0, s5, f
@@ -41105,7 +41114,7 @@ ok_3053:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 22, a3
-    ADDSI 236, a3
+    ADDSI 246, a3
 jalr_3055:
     JALR 4, a3, a2
     JALR 0, s5, f
@@ -41114,7 +41123,7 @@ jalr_target_3054:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 22, a1
-    ADDSI 242, a1
+    ADDSI 252, a1
     XOR a0, a1, t0
     BEZI ok_3056, t0
     JALR 0, s5, f
@@ -41127,7 +41136,7 @@ ok_3056:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 23, a3
-    ADDSI 15, a3
+    ADDSI 25, a3
 jalr_3058:
     JALR 4, a3, a2
     JALR 0, s5, f
@@ -41136,7 +41145,7 @@ jalr_target_3057:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 23, a1
-    ADDSI 20, a1
+    ADDSI 30, a1
     XOR a0, a1, t0
     BEZI ok_3059, t0
     JALR 0, s5, f
@@ -41149,7 +41158,7 @@ ok_3059:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 23, a2
-    ADDSI 48, a2
+    ADDSI 58, a2
 jalr_3061:
     JALR 4, a2, a2
     JALR 0, s5, f
@@ -41158,7 +41167,7 @@ jalr_target_3060:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 23, a1
-    ADDSI 54, a1
+    ADDSI 64, a1
     XOR a0, a1, t0
     BEZI ok_3062, t0
     JALR 0, s5, f
@@ -41171,7 +41180,7 @@ ok_3062:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 23, a2
-    ADDSI 83, a2
+    ADDSI 93, a2
 jalr_3064:
     JALR 4, a2, a2
     JALR 0, s5, f
@@ -41180,7 +41189,7 @@ jalr_target_3063:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 23, a1
-    ADDSI 88, a1
+    ADDSI 98, a1
     XOR a0, a1, t0
     BEZI ok_3065, t0
     JALR 0, s5, f
@@ -41193,7 +41202,7 @@ ok_3065:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 23, a3
-    ADDSI 114, a3
+    ADDSI 124, a3
 jalr_3067:
     JALR 5, a3, a2
     JALR 0, s5, f
@@ -41202,7 +41211,7 @@ jalr_target_3066:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 23, a1
-    ADDSI 122, a1
+    ADDSI 132, a1
     XOR a0, a1, t0
     BEZI ok_3068, t0
     JALR 0, s5, f
@@ -41215,7 +41224,7 @@ ok_3068:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 23, a3
-    ADDSI 149, a3
+    ADDSI 159, a3
 jalr_3070:
     JALR 5, a3, a2
     JALR 0, s5, f
@@ -41224,7 +41233,7 @@ jalr_target_3069:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 23, a1
-    ADDSI 156, a1
+    ADDSI 166, a1
     XOR a0, a1, t0
     BEZI ok_3071, t0
     JALR 0, s5, f
@@ -41237,7 +41246,7 @@ ok_3071:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 23, a2
-    ADDSI 182, a2
+    ADDSI 192, a2
 jalr_3073:
     JALR 5, a2, a2
     JALR 0, s5, f
@@ -41246,7 +41255,7 @@ jalr_target_3072:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 23, a1
-    ADDSI 190, a1
+    ADDSI 200, a1
     XOR a0, a1, t0
     BEZI ok_3074, t0
     JALR 0, s5, f
@@ -41259,7 +41268,7 @@ ok_3074:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 23, a2
-    ADDSI 217, a2
+    ADDSI 227, a2
 jalr_3076:
     JALR 5, a2, a2
     JALR 0, s5, f
@@ -41268,7 +41277,7 @@ jalr_target_3075:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 23, a1
-    ADDSI 224, a1
+    ADDSI 234, a1
     XOR a0, a1, t0
     BEZI ok_3077, t0
     JALR 0, s5, f
@@ -41280,8 +41289,8 @@ ok_3077:
     MEM 10, s4, s3
     LI 0, a3
     ADDSI 1, a3
-    ADDSI 23, a3
-    ADDSI 248, a3
+    ADDSI 24, a3
+    ADDSI 2, a3
 jalr_3079:
     JALR 6, a3, a2
     JALR 0, s5, f
@@ -41290,7 +41299,7 @@ jalr_target_3078:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 24, a1
-    ADDSI 2, a1
+    ADDSI 12, a1
     XOR a0, a1, t0
     BEZI ok_3080, t0
     JALR 0, s5, f
@@ -41303,7 +41312,7 @@ ok_3080:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 24, a3
-    ADDSI 27, a3
+    ADDSI 37, a3
 jalr_3082:
     JALR 6, a3, a2
     JALR 0, s5, f
@@ -41312,7 +41321,7 @@ jalr_target_3081:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 24, a1
-    ADDSI 36, a1
+    ADDSI 46, a1
     XOR a0, a1, t0
     BEZI ok_3083, t0
     JALR 0, s5, f
@@ -41325,7 +41334,7 @@ ok_3083:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 24, a2
-    ADDSI 60, a2
+    ADDSI 70, a2
 jalr_3085:
     JALR 6, a2, a2
     JALR 0, s5, f
@@ -41334,7 +41343,7 @@ jalr_target_3084:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 24, a1
-    ADDSI 70, a1
+    ADDSI 80, a1
     XOR a0, a1, t0
     BEZI ok_3086, t0
     JALR 0, s5, f
@@ -41347,7 +41356,7 @@ ok_3086:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 24, a2
-    ADDSI 95, a2
+    ADDSI 105, a2
 jalr_3088:
     JALR 6, a2, a2
     JALR 0, s5, f
@@ -41356,7 +41365,7 @@ jalr_target_3087:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 24, a1
-    ADDSI 104, a1
+    ADDSI 114, a1
     XOR a0, a1, t0
     BEZI ok_3089, t0
     JALR 0, s5, f
@@ -41369,7 +41378,7 @@ ok_3089:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 24, a3
-    ADDSI 126, a3
+    ADDSI 136, a3
 jalr_3091:
     JALR 7, a3, a2
     JALR 0, s5, f
@@ -41378,7 +41387,7 @@ jalr_target_3090:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 24, a1
-    ADDSI 138, a1
+    ADDSI 148, a1
     XOR a0, a1, t0
     BEZI ok_3092, t0
     JALR 0, s5, f
@@ -41391,7 +41400,7 @@ ok_3092:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 24, a3
-    ADDSI 161, a3
+    ADDSI 171, a3
 jalr_3094:
     JALR 7, a3, a2
     JALR 0, s5, f
@@ -41400,7 +41409,7 @@ jalr_target_3093:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 24, a1
-    ADDSI 172, a1
+    ADDSI 182, a1
     XOR a0, a1, t0
     BEZI ok_3095, t0
     JALR 0, s5, f
@@ -41413,7 +41422,7 @@ ok_3095:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 24, a2
-    ADDSI 194, a2
+    ADDSI 204, a2
 jalr_3097:
     JALR 7, a2, a2
     JALR 0, s5, f
@@ -41422,7 +41431,7 @@ jalr_target_3096:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 24, a1
-    ADDSI 206, a1
+    ADDSI 216, a1
     XOR a0, a1, t0
     BEZI ok_3098, t0
     JALR 0, s5, f
@@ -41435,7 +41444,7 @@ ok_3098:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 24, a2
-    ADDSI 229, a2
+    ADDSI 239, a2
 jalr_3100:
     JALR 7, a2, a2
     JALR 0, s5, f
@@ -41444,7 +41453,7 @@ jalr_target_3099:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 24, a1
-    ADDSI 240, a1
+    ADDSI 250, a1
     XOR a0, a1, t0
     BEZI ok_3101, t0
     JALR 0, s5, f
@@ -41457,7 +41466,7 @@ ok_3101:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 25, a3
-    ADDSI 4, a3
+    ADDSI 14, a3
 jalr_3103:
     JALR 8, a3, a2
     JALR 0, s5, f
@@ -41466,7 +41475,7 @@ jalr_target_3102:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 25, a1
-    ADDSI 18, a1
+    ADDSI 28, a1
     XOR a0, a1, t0
     BEZI ok_3104, t0
     JALR 0, s5, f
@@ -41479,7 +41488,7 @@ ok_3104:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 25, a3
-    ADDSI 39, a3
+    ADDSI 49, a3
 jalr_3106:
     JALR 8, a3, a2
     JALR 0, s5, f
@@ -41488,7 +41497,7 @@ jalr_target_3105:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 25, a1
-    ADDSI 52, a1
+    ADDSI 62, a1
     XOR a0, a1, t0
     BEZI ok_3107, t0
     JALR 0, s5, f
@@ -41501,7 +41510,7 @@ ok_3107:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 25, a2
-    ADDSI 72, a2
+    ADDSI 82, a2
 jalr_3109:
     JALR 8, a2, a2
     JALR 0, s5, f
@@ -41510,7 +41519,7 @@ jalr_target_3108:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 25, a1
-    ADDSI 86, a1
+    ADDSI 96, a1
     XOR a0, a1, t0
     BEZI ok_3110, t0
     JALR 0, s5, f
@@ -41523,7 +41532,7 @@ ok_3110:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 25, a2
-    ADDSI 107, a2
+    ADDSI 117, a2
 jalr_3112:
     JALR 8, a2, a2
     JALR 0, s5, f
@@ -41532,7 +41541,7 @@ jalr_target_3111:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 25, a1
-    ADDSI 120, a1
+    ADDSI 130, a1
     XOR a0, a1, t0
     BEZI ok_3113, t0
     JALR 0, s5, f
@@ -41545,7 +41554,7 @@ ok_3113:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 25, a3
-    ADDSI 138, a3
+    ADDSI 148, a3
 jalr_3115:
     JALR 9, a3, a2
     JALR 0, s5, f
@@ -41554,7 +41563,7 @@ jalr_target_3114:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 25, a1
-    ADDSI 154, a1
+    ADDSI 164, a1
     XOR a0, a1, t0
     BEZI ok_3116, t0
     JALR 0, s5, f
@@ -41567,7 +41576,7 @@ ok_3116:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 25, a3
-    ADDSI 173, a3
+    ADDSI 183, a3
 jalr_3118:
     JALR 9, a3, a2
     JALR 0, s5, f
@@ -41576,7 +41585,7 @@ jalr_target_3117:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 25, a1
-    ADDSI 188, a1
+    ADDSI 198, a1
     XOR a0, a1, t0
     BEZI ok_3119, t0
     JALR 0, s5, f
@@ -41589,7 +41598,7 @@ ok_3119:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 25, a2
-    ADDSI 206, a2
+    ADDSI 216, a2
 jalr_3121:
     JALR 9, a2, a2
     JALR 0, s5, f
@@ -41598,7 +41607,7 @@ jalr_target_3120:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 25, a1
-    ADDSI 222, a1
+    ADDSI 232, a1
     XOR a0, a1, t0
     BEZI ok_3122, t0
     JALR 0, s5, f
@@ -41611,7 +41620,7 @@ ok_3122:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 25, a2
-    ADDSI 241, a2
+    ADDSI 251, a2
 jalr_3124:
     JALR 9, a2, a2
     JALR 0, s5, f
@@ -41620,7 +41629,7 @@ jalr_target_3123:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 26, a1
-    ADDSI 0, a1
+    ADDSI 10, a1
     XOR a0, a1, t0
     BEZI ok_3125, t0
     JALR 0, s5, f
@@ -41633,7 +41642,7 @@ ok_3125:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 26, a3
-    ADDSI 16, a3
+    ADDSI 26, a3
 jalr_3127:
     JALR 10, a3, a2
     JALR 0, s5, f
@@ -41642,7 +41651,7 @@ jalr_target_3126:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 26, a1
-    ADDSI 34, a1
+    ADDSI 44, a1
     XOR a0, a1, t0
     BEZI ok_3128, t0
     JALR 0, s5, f
@@ -41655,7 +41664,7 @@ ok_3128:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 26, a3
-    ADDSI 51, a3
+    ADDSI 61, a3
 jalr_3130:
     JALR 10, a3, a2
     JALR 0, s5, f
@@ -41664,7 +41673,7 @@ jalr_target_3129:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 26, a1
-    ADDSI 68, a1
+    ADDSI 78, a1
     XOR a0, a1, t0
     BEZI ok_3131, t0
     JALR 0, s5, f
@@ -41677,7 +41686,7 @@ ok_3131:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 26, a2
-    ADDSI 84, a2
+    ADDSI 94, a2
 jalr_3133:
     JALR 10, a2, a2
     JALR 0, s5, f
@@ -41686,7 +41695,7 @@ jalr_target_3132:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 26, a1
-    ADDSI 102, a1
+    ADDSI 112, a1
     XOR a0, a1, t0
     BEZI ok_3134, t0
     JALR 0, s5, f
@@ -41699,7 +41708,7 @@ ok_3134:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 26, a2
-    ADDSI 119, a2
+    ADDSI 129, a2
 jalr_3136:
     JALR 10, a2, a2
     JALR 0, s5, f
@@ -41708,7 +41717,7 @@ jalr_target_3135:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 26, a1
-    ADDSI 136, a1
+    ADDSI 146, a1
     XOR a0, a1, t0
     BEZI ok_3137, t0
     JALR 0, s5, f
@@ -41721,7 +41730,7 @@ ok_3137:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 26, a3
-    ADDSI 150, a3
+    ADDSI 160, a3
 jalr_3139:
     JALR 11, a3, a2
     JALR 0, s5, f
@@ -41730,7 +41739,7 @@ jalr_target_3138:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 26, a1
-    ADDSI 170, a1
+    ADDSI 180, a1
     XOR a0, a1, t0
     BEZI ok_3140, t0
     JALR 0, s5, f
@@ -41743,7 +41752,7 @@ ok_3140:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 26, a3
-    ADDSI 185, a3
+    ADDSI 195, a3
 jalr_3142:
     JALR 11, a3, a2
     JALR 0, s5, f
@@ -41752,7 +41761,7 @@ jalr_target_3141:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 26, a1
-    ADDSI 204, a1
+    ADDSI 214, a1
     XOR a0, a1, t0
     BEZI ok_3143, t0
     JALR 0, s5, f
@@ -41765,7 +41774,7 @@ ok_3143:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 26, a2
-    ADDSI 218, a2
+    ADDSI 228, a2
 jalr_3145:
     JALR 11, a2, a2
     JALR 0, s5, f
@@ -41774,7 +41783,7 @@ jalr_target_3144:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 26, a1
-    ADDSI 238, a1
+    ADDSI 248, a1
     XOR a0, a1, t0
     BEZI ok_3146, t0
     JALR 0, s5, f
@@ -41786,8 +41795,8 @@ ok_3146:
     MEM 10, s4, s3
     LI 0, a2
     ADDSI 1, a2
-    ADDSI 26, a2
-    ADDSI 253, a2
+    ADDSI 27, a2
+    ADDSI 7, a2
 jalr_3148:
     JALR 11, a2, a2
     JALR 0, s5, f
@@ -41796,7 +41805,7 @@ jalr_target_3147:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 27, a1
-    ADDSI 16, a1
+    ADDSI 26, a1
     XOR a0, a1, t0
     BEZI ok_3149, t0
     JALR 0, s5, f
@@ -41809,7 +41818,7 @@ ok_3149:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 27, a3
-    ADDSI 28, a3
+    ADDSI 38, a3
 jalr_3151:
     JALR 12, a3, a2
     JALR 0, s5, f
@@ -41818,7 +41827,7 @@ jalr_target_3150:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 27, a1
-    ADDSI 50, a1
+    ADDSI 60, a1
     XOR a0, a1, t0
     BEZI ok_3152, t0
     JALR 0, s5, f
@@ -41831,7 +41840,7 @@ ok_3152:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 27, a3
-    ADDSI 63, a3
+    ADDSI 73, a3
 jalr_3154:
     JALR 12, a3, a2
     JALR 0, s5, f
@@ -41840,7 +41849,7 @@ jalr_target_3153:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 27, a1
-    ADDSI 84, a1
+    ADDSI 94, a1
     XOR a0, a1, t0
     BEZI ok_3155, t0
     JALR 0, s5, f
@@ -41853,7 +41862,7 @@ ok_3155:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 27, a2
-    ADDSI 96, a2
+    ADDSI 106, a2
 jalr_3157:
     JALR 12, a2, a2
     JALR 0, s5, f
@@ -41862,7 +41871,7 @@ jalr_target_3156:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 27, a1
-    ADDSI 118, a1
+    ADDSI 128, a1
     XOR a0, a1, t0
     BEZI ok_3158, t0
     JALR 0, s5, f
@@ -41875,7 +41884,7 @@ ok_3158:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 27, a2
-    ADDSI 131, a2
+    ADDSI 141, a2
 jalr_3160:
     JALR 12, a2, a2
     JALR 0, s5, f
@@ -41884,7 +41893,7 @@ jalr_target_3159:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 27, a1
-    ADDSI 152, a1
+    ADDSI 162, a1
     XOR a0, a1, t0
     BEZI ok_3161, t0
     JALR 0, s5, f
@@ -41897,7 +41906,7 @@ ok_3161:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 27, a3
-    ADDSI 162, a3
+    ADDSI 172, a3
 jalr_3163:
     JALR 13, a3, a2
     JALR 0, s5, f
@@ -41906,7 +41915,7 @@ jalr_target_3162:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 27, a1
-    ADDSI 186, a1
+    ADDSI 196, a1
     XOR a0, a1, t0
     BEZI ok_3164, t0
     JALR 0, s5, f
@@ -41919,7 +41928,7 @@ ok_3164:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 27, a3
-    ADDSI 197, a3
+    ADDSI 207, a3
 jalr_3166:
     JALR 13, a3, a2
     JALR 0, s5, f
@@ -41928,7 +41937,7 @@ jalr_target_3165:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 27, a1
-    ADDSI 220, a1
+    ADDSI 230, a1
     XOR a0, a1, t0
     BEZI ok_3167, t0
     JALR 0, s5, f
@@ -41941,7 +41950,7 @@ ok_3167:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 27, a2
-    ADDSI 230, a2
+    ADDSI 240, a2
 jalr_3169:
     JALR 13, a2, a2
     JALR 0, s5, f
@@ -41949,8 +41958,8 @@ jalr_target_3168:
     OR a2, a2, a0
     LI 0, a1
     ADDSI 1, a1
-    ADDSI 27, a1
-    ADDSI 254, a1
+    ADDSI 28, a1
+    ADDSI 8, a1
     XOR a0, a1, t0
     BEZI ok_3170, t0
     JALR 0, s5, f
@@ -41963,7 +41972,7 @@ ok_3170:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 28, a2
-    ADDSI 9, a2
+    ADDSI 19, a2
 jalr_3172:
     JALR 13, a2, a2
     JALR 0, s5, f
@@ -41972,7 +41981,7 @@ jalr_target_3171:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 28, a1
-    ADDSI 32, a1
+    ADDSI 42, a1
     XOR a0, a1, t0
     BEZI ok_3173, t0
     JALR 0, s5, f
@@ -41985,7 +41994,7 @@ ok_3173:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 28, a3
-    ADDSI 40, a3
+    ADDSI 50, a3
 jalr_3175:
     JALR 14, a3, a2
     JALR 0, s5, f
@@ -41994,7 +42003,7 @@ jalr_target_3174:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 28, a1
-    ADDSI 66, a1
+    ADDSI 76, a1
     XOR a0, a1, t0
     BEZI ok_3176, t0
     JALR 0, s5, f
@@ -42007,7 +42016,7 @@ ok_3176:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 28, a3
-    ADDSI 75, a3
+    ADDSI 85, a3
 jalr_3178:
     JALR 14, a3, a2
     JALR 0, s5, f
@@ -42016,7 +42025,7 @@ jalr_target_3177:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 28, a1
-    ADDSI 100, a1
+    ADDSI 110, a1
     XOR a0, a1, t0
     BEZI ok_3179, t0
     JALR 0, s5, f
@@ -42029,7 +42038,7 @@ ok_3179:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 28, a2
-    ADDSI 108, a2
+    ADDSI 118, a2
 jalr_3181:
     JALR 14, a2, a2
     JALR 0, s5, f
@@ -42038,7 +42047,7 @@ jalr_target_3180:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 28, a1
-    ADDSI 134, a1
+    ADDSI 144, a1
     XOR a0, a1, t0
     BEZI ok_3182, t0
     JALR 0, s5, f
@@ -42051,7 +42060,7 @@ ok_3182:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 28, a2
-    ADDSI 143, a2
+    ADDSI 153, a2
 jalr_3184:
     JALR 14, a2, a2
     JALR 0, s5, f
@@ -42060,7 +42069,7 @@ jalr_target_3183:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 28, a1
-    ADDSI 168, a1
+    ADDSI 178, a1
     XOR a0, a1, t0
     BEZI ok_3185, t0
     JALR 0, s5, f
@@ -42073,7 +42082,7 @@ ok_3185:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 28, a3
-    ADDSI 174, a3
+    ADDSI 184, a3
 jalr_3187:
     JALR 15, a3, a2
     JALR 0, s5, f
@@ -42082,7 +42091,7 @@ jalr_target_3186:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 28, a1
-    ADDSI 202, a1
+    ADDSI 212, a1
     XOR a0, a1, t0
     BEZI ok_3188, t0
     JALR 0, s5, f
@@ -42095,7 +42104,7 @@ ok_3188:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 28, a3
-    ADDSI 209, a3
+    ADDSI 219, a3
 jalr_3190:
     JALR 15, a3, a2
     JALR 0, s5, f
@@ -42104,7 +42113,7 @@ jalr_target_3189:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 28, a1
-    ADDSI 236, a1
+    ADDSI 246, a1
     XOR a0, a1, t0
     BEZI ok_3191, t0
     JALR 0, s5, f
@@ -42117,7 +42126,7 @@ ok_3191:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 28, a2
-    ADDSI 242, a2
+    ADDSI 252, a2
 jalr_3193:
     JALR 15, a2, a2
     JALR 0, s5, f
@@ -42126,7 +42135,7 @@ jalr_target_3192:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 29, a1
-    ADDSI 14, a1
+    ADDSI 24, a1
     XOR a0, a1, t0
     BEZI ok_3194, t0
     JALR 0, s5, f
@@ -42139,7 +42148,7 @@ ok_3194:
     LI 0, a2
     ADDSI 1, a2
     ADDSI 29, a2
-    ADDSI 21, a2
+    ADDSI 31, a2
 jalr_3196:
     JALR 15, a2, a2
     JALR 0, s5, f
@@ -42148,7 +42157,7 @@ jalr_target_3195:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 29, a1
-    ADDSI 48, a1
+    ADDSI 58, a1
     XOR a0, a1, t0
     BEZI ok_3197, t0
     JALR 0, s5, f
@@ -42161,7 +42170,7 @@ ok_3197:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 29, a3
-    ADDSI 84, a3
+    ADDSI 94, a3
 jalr_3199:
     JALR 0, a3, ra
     JALR 0, s5, f
@@ -42170,7 +42179,7 @@ jalr_special_3198:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 29, a1
-    ADDSI 82, a1
+    ADDSI 92, a1
     XOR a0, a1, t0
     BEZI ok_3200, t0
     JALR 0, s5, f
@@ -42183,7 +42192,7 @@ ok_3200:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 29, a3
-    ADDSI 118, a3
+    ADDSI 128, a3
 jalr_3202:
     JALR 0, a3, f
     JALR 0, s5, f
@@ -42202,7 +42211,7 @@ ok_3203:
     LI 0, a3
     ADDSI 1, a3
     ADDSI 29, a3
-    ADDSI 146, a3
+    ADDSI 156, a3
 jalr_3205:
     JALR 0, a3, sp
     JALR 0, s5, f
@@ -42211,7 +42220,7 @@ jalr_special_3204:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 29, a1
-    ADDSI 144, a1
+    ADDSI 154, a1
     XOR a0, a1, t0
     BEZI ok_3206, t0
     JALR 0, s5, f
@@ -42224,7 +42233,7 @@ ok_3206:
     LI 0, sp
     ADDSI 1, sp
     ADDSI 29, sp
-    ADDSI 181, sp
+    ADDSI 191, sp
 jalr_3208:
     JALR 0, sp, ra
     JALR 0, s5, f
@@ -42233,7 +42242,7 @@ jalr_sp_3207:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 29, a1
-    ADDSI 178, a1
+    ADDSI 188, a1
     XOR a0, a1, t0
     BEZI ok_3209, t0
     JALR 0, s5, f
@@ -42242,7 +42251,7 @@ ok_3209:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 29, a1
-    ADDSI 181, a1
+    ADDSI 191, a1
     XOR a0, a1, t0
     BEZI ok_3210, t0
     JALR 0, s5, f
@@ -48779,7 +48788,7 @@ ok_3651:
     LI 0, t1
     ADDSI 1, t1
     ADDSI 177, t1
-    ADDSI 226, t1
+    ADDSI 236, t1
 call_3652:
     JALR 0, t1, ra
     OR a2, a2, a0
@@ -48811,7 +48820,7 @@ ok_3655:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 74, a1
-    ADDSI 94, a1
+    ADDSI 104, a1
     XOR a0, a1, t0
     BEZI ok_3656, t0
     JALR 0, s5, f
@@ -48828,7 +48837,7 @@ ok_3656:
     LI 0, t1
     ADDSI 1, t1
     ADDSI 177, t1
-    ADDSI 216, t1
+    ADDSI 226, t1
     JALR 0, t1, f
 escp_enter_3657:
 
@@ -48880,7 +48889,7 @@ escp_enter_3657:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -48940,7 +48949,7 @@ escp_enter_3657:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -49085,7 +49094,7 @@ ok_3669:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3670, t0
     JALR 0, s5, f
@@ -49184,7 +49193,7 @@ ok_3674:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -49499,7 +49508,7 @@ ok_3674:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -49644,7 +49653,7 @@ ok_3686:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3687, t0
     JALR 0, s5, f
@@ -49743,7 +49752,7 @@ ok_3691:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -49803,7 +49812,7 @@ ok_3691:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -49948,7 +49957,7 @@ ok_3703:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3704, t0
     JALR 0, s5, f
@@ -50047,7 +50056,7 @@ ok_3708:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -50362,7 +50371,7 @@ ok_3708:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -50507,7 +50516,7 @@ ok_3720:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3721, t0
     JALR 0, s5, f
@@ -50606,7 +50615,7 @@ ok_3725:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -50666,7 +50675,7 @@ ok_3725:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -50811,7 +50820,7 @@ ok_3737:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3738, t0
     JALR 0, s5, f
@@ -50910,7 +50919,7 @@ ok_3742:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -51225,7 +51234,7 @@ ok_3742:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -51370,7 +51379,7 @@ ok_3754:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3755, t0
     JALR 0, s5, f
@@ -51469,7 +51478,7 @@ ok_3759:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -51529,7 +51538,7 @@ ok_3759:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -51674,7 +51683,7 @@ ok_3771:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3772, t0
     JALR 0, s5, f
@@ -51773,7 +51782,7 @@ ok_3776:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -52088,7 +52097,7 @@ ok_3776:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -52233,7 +52242,7 @@ ok_3788:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3789, t0
     JALR 0, s5, f
@@ -52332,7 +52341,7 @@ ok_3793:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -52392,7 +52401,7 @@ ok_3793:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -52537,7 +52546,7 @@ ok_3805:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3806, t0
     JALR 0, s5, f
@@ -52636,7 +52645,7 @@ ok_3810:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -52951,7 +52960,7 @@ ok_3810:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -53096,7 +53105,7 @@ ok_3822:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3823, t0
     JALR 0, s5, f
@@ -53195,7 +53204,7 @@ ok_3827:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -53255,7 +53264,7 @@ ok_3827:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -53400,7 +53409,7 @@ ok_3839:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3840, t0
     JALR 0, s5, f
@@ -53499,7 +53508,7 @@ ok_3844:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -53814,7 +53823,7 @@ ok_3844:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -53959,7 +53968,7 @@ ok_3856:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3857, t0
     JALR 0, s5, f
@@ -54058,7 +54067,7 @@ ok_3861:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -54118,7 +54127,7 @@ ok_3861:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -54263,7 +54272,7 @@ ok_3873:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3874, t0
     JALR 0, s5, f
@@ -54362,7 +54371,7 @@ ok_3878:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -54677,7 +54686,7 @@ ok_3878:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -54822,7 +54831,7 @@ ok_3890:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3891, t0
     JALR 0, s5, f
@@ -54921,7 +54930,7 @@ ok_3895:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -54981,7 +54990,7 @@ ok_3895:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -55126,7 +55135,7 @@ ok_3907:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3908, t0
     JALR 0, s5, f
@@ -55225,7 +55234,7 @@ ok_3912:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -55540,7 +55549,7 @@ ok_3912:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -55685,7 +55694,7 @@ ok_3924:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3925, t0
     JALR 0, s5, f
@@ -55784,7 +55793,7 @@ ok_3929:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -55844,7 +55853,7 @@ ok_3929:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -55989,7 +55998,7 @@ ok_3941:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3942, t0
     JALR 0, s5, f
@@ -56088,7 +56097,7 @@ ok_3946:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -56403,7 +56412,7 @@ ok_3946:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -56548,7 +56557,7 @@ ok_3958:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3959, t0
     JALR 0, s5, f
@@ -56647,7 +56656,7 @@ ok_3963:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -56707,7 +56716,7 @@ ok_3963:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -56852,7 +56861,7 @@ ok_3975:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3976, t0
     JALR 0, s5, f
@@ -56951,7 +56960,7 @@ ok_3980:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -57266,7 +57275,7 @@ ok_3980:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -57411,7 +57420,7 @@ ok_3992:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_3993, t0
     JALR 0, s5, f
@@ -57510,7 +57519,7 @@ ok_3997:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -57570,7 +57579,7 @@ ok_3997:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -57715,7 +57724,7 @@ ok_4009:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4010, t0
     JALR 0, s5, f
@@ -57814,7 +57823,7 @@ ok_4014:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -58129,7 +58138,7 @@ ok_4014:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -58274,7 +58283,7 @@ ok_4026:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4027, t0
     JALR 0, s5, f
@@ -58373,7 +58382,7 @@ ok_4031:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -58433,7 +58442,7 @@ ok_4031:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -58578,7 +58587,7 @@ ok_4043:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4044, t0
     JALR 0, s5, f
@@ -58677,7 +58686,7 @@ ok_4048:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -58992,7 +59001,7 @@ ok_4048:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -59137,7 +59146,7 @@ ok_4060:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4061, t0
     JALR 0, s5, f
@@ -59236,7 +59245,7 @@ ok_4065:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -59296,7 +59305,7 @@ ok_4065:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -59441,7 +59450,7 @@ ok_4077:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4078, t0
     JALR 0, s5, f
@@ -59540,7 +59549,7 @@ ok_4082:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -59855,7 +59864,7 @@ ok_4082:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -60000,7 +60009,7 @@ ok_4094:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4095, t0
     JALR 0, s5, f
@@ -60099,7 +60108,7 @@ ok_4099:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -60159,7 +60168,7 @@ ok_4099:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -60304,7 +60313,7 @@ ok_4111:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4112, t0
     JALR 0, s5, f
@@ -60403,7 +60412,7 @@ ok_4116:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -60718,7 +60727,7 @@ ok_4116:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -60863,7 +60872,7 @@ ok_4128:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4129, t0
     JALR 0, s5, f
@@ -60962,7 +60971,7 @@ ok_4133:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -61022,7 +61031,7 @@ ok_4133:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -61167,7 +61176,7 @@ ok_4145:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4146, t0
     JALR 0, s5, f
@@ -61266,7 +61275,7 @@ ok_4150:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -61581,7 +61590,7 @@ ok_4150:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -61726,7 +61735,7 @@ ok_4162:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4163, t0
     JALR 0, s5, f
@@ -61825,7 +61834,7 @@ ok_4167:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -61885,7 +61894,7 @@ ok_4167:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -62030,7 +62039,7 @@ ok_4179:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4180, t0
     JALR 0, s5, f
@@ -62129,7 +62138,7 @@ ok_4184:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 29, t0
     ADDSI 45, t0
     ADDSI 61, t0
@@ -62444,7 +62453,7 @@ ok_4184:
     LI 0, s5
     ADDSI 1, s5
     ADDSI 178, s5
-    ADDSI 10, s5
+    ADDSI 20, s5
     LI 0, t1
     ADDSI 128, t1
     MEM 2, t1, a2
@@ -62589,7 +62598,7 @@ ok_4196:
     LI 0, a1
     ADDSI 1, a1
     ADDSI 178, a1
-    ADDSI 10, a1
+    ADDSI 20, a1
     XOR a0, a1, t0
     BEZI ok_4197, t0
     JALR 0, s5, f
@@ -62646,7 +62655,7 @@ escp_finished:
     LI 0, t1
     ADDSI 1, t1
     ADDSI 178, t1
-    ADDSI 36, t1
+    ADDSI 56, t1
     JALR 0, t1, f
 outer_function:
     ADDI -4, sp
@@ -62657,7 +62666,7 @@ outer_function:
     LI 0, t1
     ADDSI 1, t1
     ADDSI 178, t1
-    ADDSI 0, t1
+    ADDSI 10, t1
     JALR 0, t1, ra
     MEM 2, sp, s0
     ADDI 4, sp
@@ -62679,6 +62688,11 @@ failure:
     LI 2, a2
     MEM 10, t1, a2
     LI 0, t1
+    LI 1, a2
+    ADDSI 0, a2
+    ADDSI 0, a2
+    MEM 10, t1, a2
+    LI 4, t1
     LI 2, a2
     ADDSI 0, a2
     ADDSI 1, a2
@@ -62697,6 +62711,11 @@ success:
     ADDSI 82, a2
     MEM 10, t1, a2
     LI 0, t1
+    LI 1, a2
+    ADDSI 0, a2
+    ADDSI 0, a2
+    MEM 10, t1, a2
+    LI 4, t1
     LI 2, a2
     ADDSI 0, a2
     ADDSI 0, a2

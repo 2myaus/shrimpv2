@@ -77,6 +77,7 @@ begin
   wb_master_out_instruction.cyc <= wb_cyc;
   wb_master_out_instruction.stb <= wb_stb;
   wb_master_out_instruction.adr <= mem_read_addr;
+  wb_master_out_instruction.dat <= (others => '0');
 
   wb_ack_i <= wb_master_in_instruction.ack;
   wb_dat_i <= wb_master_in_instruction.dat;
