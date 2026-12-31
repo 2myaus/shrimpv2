@@ -46,12 +46,13 @@ architecture rtl of cpu is
   signal instruction_imm : cpu_instruction_imm;
   signal instruction_misc : cpu_instruction_misc;
 
-  signal program_counter : word := x"00001000";
+  signal pc : word := x"00001000";
+  signal pc_inc : word := pc; -- pc + 2
+  signal pc_next_addr : word := pc; -- next value of pc, either pc+2 or a jump dest
+  signal pc_fetch_addr : word := pc;
   signal instruction_read_state : instruction_cache_state := stall;
   signal reg_w_en_out : std_logic := '0';
-
-  signal pc_alu_w_en : std_logic := '0'; -- whether to write alu out to pc on clock edge
-  signal program_counter_next : word := (others => '0');
+  signal instruction_load : std_logic;
 
   signal wb_cyc : std_logic := '0';
   signal wb_stb : std_logic := '0';
@@ -91,7 +92,9 @@ begin
 
   reg_w_en_out <= reg_w_en when instruction_complete else '0';
 
-  program_counter_next <= word( unsigned(program_counter) + 2 );
+  pc_inc <= word( unsigned(pc) + 2 );
+  pc_fetch_addr <= pc_next_addr(pc_next_addr'high downto 1) & '0' when instruction_complete else pc;
+  instruction_load <= '1' when instruction_complete or instruction_read_state = stall else '0';
 
   master_out_data_adr_alignment <= to_integer(unsigned(wb_master_out_data.adr(1 downto 0)));
 
@@ -123,8 +126,9 @@ begin
   instruction_reader : entity work.instruction_cache
     port map(
       clock => clock,
-      instruction_addr => program_counter,
+      instruction_addr => pc_fetch_addr,
       instruction_val => instruction,
+      instruction_load => instruction_load,
       ready_state => instruction_read_state,
 
       wb_master_in_instruction => wb_master_in_instruction,
@@ -161,12 +165,12 @@ begin
 
   instructions: process(all) is
   begin
-    pc_alu_w_en <= '0';
     reg_w_en <= '0';
     reg_w_val <= (others => '0');
     alu_func <= alu_add;
     alu_in_a <= (others => '0');
     alu_in_b <= (others => '0');
+    pc_next_addr <= pc_inc;
 
     case opcd is
     when cpuop_add
@@ -178,7 +182,6 @@ begin
 
       reg_w_val <= alu_out;
       reg_w_en <= '1';
-      pc_alu_w_en <= '0';
 
       alu_func <=
         alu_add when opcd = cpuop_add
@@ -195,7 +198,6 @@ begin
 
       reg_w_val <= alu_out;
       reg_w_en <= '1';
-      pc_alu_w_en <= '0';
 
       alu_func <=
         alu_add when opcd = cpuop_addi
@@ -207,41 +209,38 @@ begin
     when cpuop_addsi =>
       reg_w_val <= word(shift_left(unsigned(reg_r_c_out), 8)) or word(resize(unsigned(instruction_imm.data), word'length));
       reg_w_en <= '1';
-      pc_alu_w_en <= '0';
 
     when cpuop_li =>
       reg_w_val <= word(resize(signed(instruction_imm.data), word'length));
       reg_w_en <= '1';
-      pc_alu_w_en <= '0';
 
     when cpuop_bge =>
       alu_func <= alu_add;
 
-      alu_in_a <= program_counter_next;
+      alu_in_a <= pc_inc;
       alu_in_b <= reg_r_c_out;
 
-      reg_w_val <= program_counter_next;
+      reg_w_val <= pc_inc;
 
       reg_w_en <= '1' when signed(reg_r_a_out) >= signed(reg_r_b_out) else '0';
-      pc_alu_w_en <= reg_w_en;
+      pc_next_addr <= alu_out when reg_w_en else pc_inc;
 
     when cpuop_bezi =>
       alu_func <= alu_add;
 
-      alu_in_a <= program_counter_next;
+      alu_in_a <= pc_inc;
       alu_in_b <= word(
         shift_left(resize(signed(instruction_imm.data), word'length), 1)
       );
 
-      reg_w_val <= program_counter_next;
+      reg_w_val <= pc_inc;
 
       reg_w_en <= '1' when reg_r_c_out = x"00000000" else '0';
-      pc_alu_w_en <= reg_w_en;
+      pc_next_addr <= alu_out when reg_w_en else pc_inc;
 
     when cpuop_mem =>
       reg_w_val <= mem_data_i;
       reg_w_en <= '1' when instruction_misc.func(3) = '0' else '0';
-      pc_alu_w_en <= '0';
       -- Handled in clock edge code below
 
     when cpuop_jalr =>
@@ -252,24 +251,23 @@ begin
         shift_left(resize(unsigned(instruction_misc.func), word'length), 1)
       );
 
-      reg_w_val <= program_counter_next;
+      reg_w_val <= pc_inc;
 
       reg_w_en <= '1';
-      pc_alu_w_en <= reg_w_en;
+      pc_next_addr <= alu_out;
 
     when cpuop_bnezi =>
       alu_func <= alu_add;
 
-      alu_in_a <= program_counter_next;
+      alu_in_a <= pc_inc;
       alu_in_b <= word(
         shift_left(resize(signed(instruction_imm.data), word'length), 1)
       );
 
-      pc_alu_w_en <= '1' when reg_r_c_out /= x"00000000" else '0';
       reg_w_en <= '0';
+      pc_next_addr <= alu_out when reg_r_c_out /= x"00000000" else pc_inc;
 
     when others =>
-      pc_alu_w_en <= '0';
       reg_w_en <= '0';
     end case;
   end process instructions;
@@ -278,7 +276,9 @@ begin
   pc_write : process(clock) is
   begin
     if rising_edge(clock) then
-      wb_stb <= '0';
+      if wb_stb = '1' and wb_stall_i = '0' then
+        wb_stb <= '0';
+      end if;
       if wb_cyc = '1' then
         if wb_ack_i = '1' then
           wb_cyc <= '0';
@@ -289,10 +289,7 @@ begin
       end if;
 
       if instruction_complete then
-        program_counter <=
-          alu_out(alu_out'high downto 1) & "0"
-          when pc_alu_w_en = '1'
-          else program_counter_next;
+        pc <= pc_next_addr(pc_next_addr'high downto 1) & "0";
         end if;
     end if;
   end process;

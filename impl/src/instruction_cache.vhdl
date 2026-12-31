@@ -29,6 +29,7 @@ entity instruction_cache is
 
     instruction_addr : in word; -- byte address of the needed instruction
     instruction_val : out cpu_instruction;
+    instruction_load : in std_logic; -- whether to load the next instruction
 
     wb_master_in_instruction : in t_wishbone_master_in; -- wishbone to memory, for reading instructions
     wb_master_out_instruction : out t_wishbone_master_out
@@ -72,6 +73,9 @@ architecture rtl of instruction_cache is
   signal next_addr : word;
 
   signal refill_state : refill_controller_state := idle;
+  signal instruction_val_latched : cpu_instruction := (others => '1');
+  signal instruction_val_imm : cpu_instruction;
+  signal instruction_ready_latched : instruction_cache_state := stall;
 
 begin
   wb_master_out_instruction.we <= '0';
@@ -104,12 +108,28 @@ begin
   instruction_b <= cache(1).data(15 downto 0) when instruction_addr(1) = '0'
     else cache(1).data(31 downto 16);
 
-  instruction_val <= instruction_a when hit_a
+  instruction_val_imm <= instruction_a when hit_a
     else instruction_b when hit_b
     else (others => '0');
 
-  ready_state <= stall when requested_unmet else ready;
+  instruction_val <= instruction_val_latched;
+
+  ready_state <= instruction_ready_latched;
   wb_cyc <= '0' when refill_state = idle else '1';
+
+  latch_instruction : process(clock) is begin
+    if rising_edge(clock) then
+      if instruction_load = '1' then
+        instruction_val_latched <= instruction_val_imm;
+
+        if requested_unmet then
+          instruction_ready_latched <= stall;
+        else
+          instruction_ready_latched <= ready;
+        end if;
+      end if;
+    end if;
+  end process;
 
   -- currently unoptimized pipeline wishbone where we still wait for ack before sending next read.
   -- can be sped up
