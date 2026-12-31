@@ -2,7 +2,9 @@ sim/**/Makefile
 sim/**/*.cf
 sim/**/work
 sim/**/.flexlmrc
+sim/**/Makefile
 
 syn/**/.flexlmrc
+syn/**/Makefile
 
 **/.Xin
