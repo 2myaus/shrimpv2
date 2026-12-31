@@ -51,7 +51,7 @@ architecture rtl of instruction_cache is
 
   signal hit_a : boolean;
   signal hit_b : boolean;
-  signal selected_line : word;
+  signal instruction_a, instruction_b : cpu_instruction;
 
   signal wb_cyc : std_logic := '0';
   signal wb_stb : std_logic := '0';
@@ -98,13 +98,15 @@ begin
   next_requested_b <= next_addr = cache(1).base;
   next_unmet <= not (next_requested_a or next_requested_b);
 
-  selected_line <= cache(0).data when hit_a else
-                   cache(1).data when hit_b else
-                   (others => '0');
+  instruction_a <= cache(0).data(15 downto 0) when instruction_addr(1) = '0'
+    else cache(0).data(31 downto 16);
 
-  instruction_val <= selected_line(cpu_instruction'length-1 downto 0)
-                     when instruction_addr(1) = '0'
-                     else selected_line(cpu_instruction'length*2-1 downto cpu_instruction'length);
+  instruction_b <= cache(1).data(15 downto 0) when instruction_addr(1) = '0'
+    else cache(1).data(31 downto 16);
+
+  instruction_val <= instruction_a when hit_a
+    else instruction_b when hit_b
+    else (others => '0');
 
   ready_state <= stall when requested_unmet else ready;
   wb_cyc <= '0' when refill_state = idle else '1';

@@ -20,19 +20,31 @@ entity alu is
 end entity alu;
 
 architecture rtl of alu is
-  signal in_b_int : integer;
-begin
-  in_b_int <=
-  -32 when signed(in_b) <= -32 else
-   32 when signed(in_b) >=  32 else
-   to_integer(signed(in_b(5 downto 0)));
+  function bounded_sra(a, b : word) return word is
+  begin
+    if signed(b) >= 32 then
+      return (a'range => a(a'high));
+    elsif signed(b) <= -32 then
+      return (a'range => '0');
+    elsif b(b'high) = '0' then
+      return std_logic_vector(
+        shift_right(signed(a), to_integer(unsigned(b(4 downto 0))))
+      );
+    else
+    return std_logic_vector(
+      shift_left(
+        unsigned(a(30 downto 0) & '0'),
+        to_integer(unsigned(not b(4 downto 0)))
+      )
+    );
+  end if;
+  end function;
 
+begin
   out_a <=
     std_logic_vector(unsigned(in_a) + unsigned(in_b)) when func = alu_add
     else std_logic_vector(unsigned(in_a) - unsigned(in_b)) when func = alu_sub
-    else (others => '0') when (func = alu_sra and in_b_int <= -in_a'length)
-    else std_logic_vector( shift_right(signed(in_a), in_b_int)  ) when (func = alu_sra and in_b_int >= 0)
-    else std_logic_vector( shift_left(signed(in_a), -in_b_int)  ) when (func = alu_sra and in_b_int < 0)
+    else bounded_sra(in_a, in_b) when func = alu_sra
     else in_a and in_b when func = alu_and
     else in_a or in_b when func = alu_or
     else in_a xor in_b when func = alu_xor
