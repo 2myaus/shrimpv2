@@ -15,6 +15,7 @@ files = [
     "top_cpu.vhdl",
     "mem.vhdl",
     "arty_z7.xdc",
+    "clk_wiz_0.xci",
 ]
 
 modules = {

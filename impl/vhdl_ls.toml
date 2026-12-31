@@ -11,8 +11,12 @@ external_deps.files = [
 defaultlib.files = [
   'src/**/*.vhdl',
   'src/**/*.vhd',
+
   'sim/**/*.vhdl',
   'sim/**/*.vhd',
+
   'syn/**/*.vhdl',
   'syn/**/*.vhd',
+  'syn/**/*.xdc',
+  'syn/**/*.xci',
 ]

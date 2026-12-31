@@ -22,7 +22,10 @@ end entity alu;
 architecture rtl of alu is
   signal in_b_int : integer;
 begin
-  in_b_int <= to_integer(signed(in_b));
+  in_b_int <=
+  -32 when signed(in_b) <= -32 else
+   32 when signed(in_b) >=  32 else
+   to_integer(signed(in_b(5 downto 0)));
 
   out_a <=
     std_logic_vector(unsigned(in_a) + unsigned(in_b)) when func = alu_add

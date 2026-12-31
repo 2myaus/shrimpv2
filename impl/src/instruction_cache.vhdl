@@ -59,6 +59,8 @@ architecture rtl of instruction_cache is
 
   signal wb_ack_i : std_logic;
   signal wb_dat_i : word;
+  signal wb_stall_i : std_logic;
+  signal wb_rty_i : std_logic;
 
   signal requested_unmet : boolean; -- whether the curretly requested instruction is not cached
 
@@ -81,6 +83,8 @@ begin
 
   wb_ack_i <= wb_master_in_instruction.ack;
   wb_dat_i <= wb_master_in_instruction.dat;
+  wb_stall_i <= wb_master_in_instruction.stall;
+  wb_rty_i <= wb_master_in_instruction.rty;
 
   next_addr <= std_logic_vector(unsigned(instruction_addr_floored) + 4);
 
@@ -104,8 +108,9 @@ begin
 
   ready_state <= stall when requested_unmet else ready;
   wb_cyc <= '0' when refill_state = idle else '1';
-  wb_stb <= wb_cyc;
 
+  -- currently unoptimized pipeline wishbone where we still wait for ack before sending next read.
+  -- can be sped up
   fetch_instructions : process(clock) is
     variable destination : integer range 0 to 1;
   begin
@@ -115,18 +120,24 @@ begin
           if requested_unmet then
             refill_state <= wait_ack_current;
             mem_read_addr <= instruction_addr_floored;
+            wb_stb <= '1';
           elsif next_unmet then
             refill_state <= wait_ack_next;
             mem_read_addr <= next_addr;
+            wb_stb <= '1';
           else
             refill_state <= idle;
             mem_read_addr <= next_addr;
+            wb_stb <= '0';
           end if;
 
         when wait_ack_current | wait_ack_next =>
+          if wb_stb = '1' and wb_stall_i = '0' then
+            wb_stb <= '0';
+          end if;
           if wb_ack_i = '1' then
             destination := 0;
-            if requested_unmet or refill_state = wait_ack_current then
+            if requested_unmet then
               if next_requested_a then
                 destination := 1;
               end if;
@@ -138,6 +149,8 @@ begin
               data => wb_dat_i,
               base => mem_read_addr
             );
+            refill_state <= idle;
+          elsif wb_rty_i = '1' then
             refill_state <= idle;
           end if;
       end case;

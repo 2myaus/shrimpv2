@@ -4,3 +4,5 @@ sim/**/work
 sim/**/.flexlmrc
 
 syn/**/.flexlmrc
+
+**/.Xin

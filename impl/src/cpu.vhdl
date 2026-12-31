@@ -55,7 +55,10 @@ architecture rtl of cpu is
 
   signal wb_cyc : std_logic := '0';
   signal wb_stb : std_logic := '0';
+
   signal wb_ack_i : std_logic := '0';
+  signal wb_rty_i : std_logic := '0';
+  signal wb_stall_i : std_logic := '0';
   signal mem_data_i : word := (others => '0');
 
   signal mem_data_shifted : word := (others => '0'); -- rightshifted so that the desired address is at 0, since we extract word-aligned
@@ -88,8 +91,6 @@ begin
 
   reg_w_en_out <= reg_w_en when instruction_complete else '0';
 
-  wb_stb <= wb_cyc;
-
   program_counter_next <= word( unsigned(program_counter) + 2 );
 
   master_out_data_adr_alignment <= to_integer(unsigned(wb_master_out_data.adr(1 downto 0)));
@@ -107,6 +108,8 @@ begin
   wb_master_out_data.stb <= wb_stb;
   wb_master_out_data.adr <= reg_r_b_out;
   wb_ack_i <= wb_master_in_data.ack;
+  wb_rty_i <= wb_master_in_data.rty;
+  wb_stall_i <= wb_master_in_data.stall;
 
   mem_data_shifted <= word(shift_right(unsigned(wb_master_in_data.dat), 8 * master_out_data_adr_alignment));
 
@@ -275,12 +278,14 @@ begin
   pc_write : process(clock) is
   begin
     if rising_edge(clock) then
+      wb_stb <= '0';
       if wb_cyc = '1' then
         if wb_ack_i = '1' then
           wb_cyc <= '0';
         end if;
       elsif instruction_read_state = ready and opcd = cpuop_mem then
         wb_cyc <= '1';
+        wb_stb <= '1';
       end if;
 
       if instruction_complete then
