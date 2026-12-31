@@ -13,4 +13,6 @@ defaultlib.files = [
   'src/**/*.vhd',
   'sim/**/*.vhdl',
   'sim/**/*.vhd',
+  'syn/**/*.vhdl',
+  'syn/**/*.vhd',
 ]

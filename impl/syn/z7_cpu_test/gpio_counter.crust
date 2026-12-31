@@ -1,0 +1,9 @@
+    LI       0x00, t0        # GPIO write-one-to-clear
+    LI       0x04, t1        # GPIO write-one-to-set
+    LI       0, a0
+
+loop:
+    INC      a0
+    SW       t0, f
+    SW       t1, a0
+    BRA      loop

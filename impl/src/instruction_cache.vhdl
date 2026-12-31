@@ -69,7 +69,7 @@ architecture rtl of instruction_cache is
   signal instruction_addr_floored : word;
   signal next_addr : word;
 
-  signal refill_state : refill_controller_state;
+  signal refill_state : refill_controller_state := idle;
 
 begin
   wb_master_out_instruction.we <= '0';

@@ -1,0 +1,14 @@
+# 62.5 MHz at 2 cycles/instruction: 0.5 s between edges, 1 s period.
+    LI       0x00, t0
+    LI       0x04, t1
+    SW       t0, f           # Start with GPIO cleared.
+
+phase:
+    XOR      t0, t1, t0      # Alternate set (0x04) and clear (0x00).
+    SW       t0, f
+    LI32     0x00773591, a0  # 7,812,497 iterations; 3 instructions to load.
+
+delay:
+    DEC      a0
+    BNEZI    delay, a0
+    BRA      phase

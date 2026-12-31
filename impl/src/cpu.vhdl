@@ -288,7 +288,7 @@ begin
           alu_out(alu_out'high downto 1) & "0"
           when pc_alu_w_en = '1'
           else program_counter_next;
-      end if;
+        end if;
     end if;
   end process;
 

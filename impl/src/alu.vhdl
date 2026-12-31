@@ -32,5 +32,6 @@ begin
     else std_logic_vector( shift_left(signed(in_a), -in_b_int)  ) when (func = alu_sra and in_b_int < 0)
     else in_a and in_b when func = alu_and
     else in_a or in_b when func = alu_or
-    else in_a xor in_b when func = alu_xor;
+    else in_a xor in_b when func = alu_xor
+    else (others => '0');
 end architecture rtl;
