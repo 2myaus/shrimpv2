@@ -7,7 +7,6 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
 use work.types.all;
-use work.alu_func.all;
 use work.instruction_cache_pkg.instruction_cache_state;
 
 entity cpu is
@@ -33,12 +32,6 @@ architecture rtl of cpu is
   signal reg_r_a_out : word := (others => '0');
   signal reg_r_b_out : word := (others => '0');
   signal reg_r_c_out : word := (others => '0');
-
-  signal alu_func : alu_function := alu_add;
-  signal alu_in_a : word := (others => '0');
-  signal alu_in_b : word := (others => '0');
-
-  signal alu_out : word := (others => '0');
 
   signal instruction : cpu_instruction := (others => '0');
   signal opcd : cpu_opcode;
@@ -67,6 +60,26 @@ architecture rtl of cpu is
   signal master_out_data_adr_alignment : natural range 0 to 3 := 0;
 
   signal instruction_complete : boolean := false;
+
+  function bounded_sra(a, b : std_logic_vector) return word is
+  begin
+    if signed(b) >= 32 then
+      return (a'range => a(a'high));
+    elsif signed(b) <= -32 then
+      return (a'range => '0');
+    elsif b(b'high) = '0' then
+      return word(
+        shift_right(signed(a), to_integer(unsigned(b(4 downto 0))))
+      );
+    else
+      return word(
+        shift_left(
+          unsigned(a(30 downto 0) & '0'),
+          to_integer(unsigned(not b(4 downto 0)))
+        )
+      );
+    end if;
+  end function;
 begin
   instruction_std.opcode <= instruction(15 downto 12);
   instruction_std.reg_operand_a <= instruction(11 downto 8);
@@ -149,15 +162,6 @@ begin
       reg_r_c_val => reg_r_c_out
     );
 
-  alu : entity work.alu
-    port map(
-      func => alu_func,
-      in_a => alu_in_a,
-      in_b => alu_in_b,
-
-      out_a => alu_out
-    );
-
   reg_r_a <= instruction_std.reg_operand_a;
   reg_r_b <= instruction_std.reg_operand_b;
   reg_r_c <= instruction_std.reg_c;
@@ -167,44 +171,40 @@ begin
   begin
     reg_w_en <= '0';
     reg_w_val <= (others => '0');
-    alu_func <= alu_add;
-    alu_in_a <= (others => '0');
-    alu_in_b <= (others => '0');
     pc_next_addr <= pc_inc;
 
     case opcd is
-    when cpuop_add
-      | cpuop_sub
-      | cpuop_or
-      | cpuop_and
-      | cpuop_xor
-      | cpuop_sra =>
-
-      reg_w_val <= alu_out;
+    when cpuop_add =>
+      reg_w_val <= word(unsigned(reg_r_a_out) + unsigned(reg_r_b_out));
       reg_w_en <= '1';
 
-      alu_func <=
-        alu_add when opcd = cpuop_add
-        else alu_sub when opcd = cpuop_sub
-        else alu_or when opcd = cpuop_or
-        else alu_and when opcd = cpuop_and
-        else alu_xor when opcd = cpuop_xor
-        else alu_sra when opcd = cpuop_sra;
-
-      alu_in_a <= reg_r_a_out;
-      alu_in_b <= reg_r_b_out;
-
-    when cpuop_addi | cpuop_srai =>
-
-      reg_w_val <= alu_out;
+    when cpuop_sub =>
+      reg_w_val <= word(unsigned(reg_r_a_out) - unsigned(reg_r_b_out));
       reg_w_en <= '1';
 
-      alu_func <=
-        alu_add when opcd = cpuop_addi
-        else alu_sra when opcd = cpuop_srai;
+    when cpuop_or =>
+      reg_w_val <= reg_r_a_out or reg_r_b_out;
+      reg_w_en <= '1';
 
-      alu_in_a <= reg_r_c_out;
-      alu_in_b <= word(resize(signed(instruction_imm.data), word'length));
+    when cpuop_and =>
+      reg_w_val <= reg_r_a_out and reg_r_b_out;
+      reg_w_en <= '1';
+
+    when cpuop_xor =>
+      reg_w_val <= reg_r_a_out xor reg_r_b_out;
+      reg_w_en <= '1';
+
+    when cpuop_sra =>
+      reg_w_val <= bounded_sra(reg_r_a_out, reg_r_b_out);
+      reg_w_en <= '1';
+
+    when cpuop_addi =>
+      reg_w_val <= word(signed(reg_r_c_out) + signed(instruction_imm.data));
+      reg_w_en <= '1';
+
+    when cpuop_srai =>
+      reg_w_val <= bounded_sra(reg_r_c_out, instruction_imm.data);
+      reg_w_en <= '1';
 
     when cpuop_addsi =>
       reg_w_val <= word(shift_left(unsigned(reg_r_c_out), 8)) or word(resize(unsigned(instruction_imm.data), word'length));
@@ -215,28 +215,16 @@ begin
       reg_w_en <= '1';
 
     when cpuop_bge =>
-      alu_func <= alu_add;
-
-      alu_in_a <= pc_inc;
-      alu_in_b <= reg_r_c_out;
-
       reg_w_val <= pc_inc;
-
       reg_w_en <= '1' when signed(reg_r_a_out) >= signed(reg_r_b_out) else '0';
-      pc_next_addr <= alu_out when reg_w_en else pc_inc;
+
+      pc_next_addr <= word(unsigned(pc_inc) + unsigned(reg_r_c_out)) when reg_w_en else pc_inc;
 
     when cpuop_bezi =>
-      alu_func <= alu_add;
-
-      alu_in_a <= pc_inc;
-      alu_in_b <= word(
-        shift_left(resize(signed(instruction_imm.data), word'length), 1)
-      );
-
       reg_w_val <= pc_inc;
 
       reg_w_en <= '1' when reg_r_c_out = x"00000000" else '0';
-      pc_next_addr <= alu_out when reg_w_en else pc_inc;
+      pc_next_addr <= word(signed(pc_inc) + shift_left(resize(signed(instruction_imm.data), word'length), 1)) when reg_w_en else pc_inc;
 
     when cpuop_mem =>
       reg_w_val <= mem_data_i;
@@ -244,28 +232,18 @@ begin
       -- Handled in clock edge code below
 
     when cpuop_jalr =>
-      alu_func <= alu_add;
-
-      alu_in_a <= reg_r_b_out;
-      alu_in_b <= word(
-        shift_left(resize(unsigned(instruction_misc.func), word'length), 1)
-      );
-
       reg_w_val <= pc_inc;
 
       reg_w_en <= '1';
-      pc_next_addr <= alu_out;
-
-    when cpuop_bnezi =>
-      alu_func <= alu_add;
-
-      alu_in_a <= pc_inc;
-      alu_in_b <= word(
-        shift_left(resize(signed(instruction_imm.data), word'length), 1)
+      pc_next_addr <= word(
+        unsigned(reg_r_b_out) +
+        shift_left(resize(unsigned(instruction_misc.func), word'length), 1)
       );
 
+    when cpuop_bnezi =>
       reg_w_en <= '0';
-      pc_next_addr <= alu_out when reg_r_c_out /= x"00000000" else pc_inc;
+      pc_next_addr <= word(signed(pc_inc) + shift_left(resize(signed(instruction_imm.data), word'length), 1))
+        when reg_r_c_out /= x"00000000" else pc_inc;
 
     when others =>
       reg_w_en <= '0';
